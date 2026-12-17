@@ -1,0 +1,24 @@
+# Env & secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / SvelteKit
+node_modules/
+frontend/.svelte-kit/
+frontend/build/
+frontend/.env
+
+# Webots backup/temp
+webots/worlds/.*.wbproj
+webots/worlds/*.wbt.bak
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
