@@ -1,0 +1,250 @@
+import { API_URL, RECIPE_META, THRESHOLDS, WS_URL } from './config';
+import type {
+	AlarmItem,
+	CommandLogEntry,
+	FaultCode,
+	RecipeId,
+	RobotCommand,
+	RobotState,
+	TelemetryData,
+	ViewMode,
+	WsIncomingMessage
+} from './types';
+
+const HISTORY_LIMIT = 80;
+
+class ScadaStore {
+	wsConnected = $state(false);
+	lineOnline = $state(false);
+	viewMode = $state<ViewMode>('OPERATOR');
+	drawerOpen = $state(false);
+	errorBanner = $state<string | null>(null);
+
+	telemetry = $state<TelemetryData | null>(null);
+	history = $state<TelemetryData[]>([]);
+	alarms = $state<AlarmItem[]>([]);
+	commandLog = $state<CommandLogEntry[]>([]);
+
+	private socket: WebSocket | null = null;
+	private nextLogId = 1;
+
+	unackedAlarms = $derived(this.alarms.filter((a) => !a.acknowledged));
+	criticalBannerAlarm = $derived(
+		this.unackedAlarms.find((a) => a.severity === 'CRITICAL') ?? null
+	);
+	currentRecipeMeta = $derived(RECIPE_META[this.telemetry?.recipe_id ?? 'STD']);
+	rejectsTotal = $derived(
+		this.telemetry
+			? this.telemetry.reject_no_cap +
+					this.telemetry.reject_dose +
+					this.telemetry.reject_label
+			: 0
+	);
+	controlsOffline = $derived(!this.wsConnected || !this.lineOnline || !this.telemetry);
+	startBlocked = $derived(
+		this.controlsOffline || Boolean(this.telemetry?.estop) || Boolean(this.telemetry?.active_fault)
+	);
+	recipeBlocked = $derived(
+		this.controlsOffline ||
+			Boolean(this.telemetry?.estop) ||
+			(this.telemetry?.line_state !== 'IDLE' && this.telemetry?.line_state !== 'HOLD')
+	);
+	magLow = $derived(
+		Boolean(
+			this.telemetry &&
+				(this.telemetry.mag_bottles <= THRESHOLDS.magWarn ||
+					this.telemetry.mag_caps <= THRESHOLDS.magWarn)
+		)
+	);
+	tankLow = $derived(
+		Boolean(this.telemetry && this.telemetry.tank_level_pct <= THRESHOLDS.tankWarn)
+	);
+
+	conveyorState = $derived.by((): RobotState => {
+		if (!this.telemetry) return 'IDLE';
+		if (this.telemetry.active_fault === 'JAM_CONV') return 'FAULT';
+		if (this.telemetry.estop) return 'IDLE';
+		return this.telemetry.line_state === 'RUN' ? 'RUN' : 'IDLE';
+	});
+
+	statusText = $derived.by((): { label: string; color: string } => {
+		if (!this.wsConnected) return { label: 'BRAK BACKENDU', color: 'text-[#9aa3ad]' };
+		if (!this.lineOnline) return { label: 'LINIA OFFLINE', color: 'text-[#9aa3ad]' };
+		if (!this.telemetry) return { label: 'OCZEKIWANIE', color: 'text-[#cfd4d9]' };
+		if (this.telemetry.estop) return { label: '▲ E-STOP', color: 'text-[#fca5a5]' };
+		if (this.telemetry.active_fault) {
+			return { label: `▲ ${this.telemetry.active_fault}`, color: 'text-[#fca5a5]' };
+		}
+		if (this.telemetry.line_state === 'FAULT') return { label: '▲ AWARIA', color: 'text-[#fca5a5]' };
+		if (this.telemetry.line_state === 'RUN') return { label: '▶ RUN', color: 'text-[#f1f3f5]' };
+		if (this.telemetry.line_state === 'HOLD') return { label: '◆ HOLD', color: 'text-[#fcd34d]' };
+		if (this.telemetry.line_state === 'MAINT') return { label: '◆ SERWIS', color: 'text-[#fcd34d]' };
+		return { label: '■ IDLE', color: 'text-[#dfe3e7]' };
+	});
+
+	private addLog(source: CommandLogEntry['source'], text: string) {
+		const entry: CommandLogEntry = {
+			id: this.nextLogId++,
+			ts: new Date().toISOString(),
+			source,
+			text
+		};
+		this.commandLog = [entry, ...this.commandLog].slice(0, 60);
+	}
+
+	private pushTelemetry(sample: TelemetryData) {
+		this.telemetry = sample;
+		this.history = [...this.history, sample].slice(-HISTORY_LIMIT);
+	}
+
+	upsertAlarm(incoming: AlarmItem) {
+		const idx = this.alarms.findIndex((a) => a.id === incoming.id);
+		if (idx === -1) {
+			this.alarms = [incoming, ...this.alarms].slice(0, 120);
+		} else {
+			this.alarms = this.alarms.map((a) => (a.id === incoming.id ? incoming : a));
+		}
+	}
+
+	async loadInitialData() {
+		try {
+			const [telRes, alarmRes] = await Promise.all([
+				fetch(`${API_URL}/api/telemetry?limit=${HISTORY_LIMIT}`),
+				fetch(`${API_URL}/api/alarms?only_active=false`)
+			]);
+			if (telRes.ok) {
+				const rows = (await telRes.json()) as TelemetryData[];
+				if (Array.isArray(rows) && rows.length > 0) {
+					const ordered = [...rows].reverse();
+					this.history = ordered.slice(-HISTORY_LIMIT);
+					this.telemetry = ordered[ordered.length - 1];
+				}
+			}
+			if (alarmRes.ok) {
+				const alarmRows = (await alarmRes.json()) as AlarmItem[];
+				if (Array.isArray(alarmRows)) {
+					this.alarms = alarmRows;
+				}
+			}
+		} catch {
+			this.errorBanner = 'Brak odpowiedzi REST API — czekam na WebSocket.';
+		}
+	}
+
+	connect(): () => void {
+		let disposed = false;
+		let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+		this.loadInitialData();
+
+		const openSocket = () => {
+			if (disposed) return;
+			const socket = new WebSocket(WS_URL);
+			this.socket = socket;
+
+			socket.onopen = () => {
+				if (disposed) return;
+				this.wsConnected = true;
+				this.errorBanner = null;
+				this.addLog('SYSTEM', 'WS /ws połączony');
+			};
+
+			socket.onmessage = (event) => {
+				if (disposed) return;
+				try {
+					const msg = JSON.parse(event.data) as WsIncomingMessage;
+					if (msg.type === 'telemetry') {
+						this.pushTelemetry(msg.data);
+					} else if (msg.type === 'alarm') {
+						this.upsertAlarm(msg.data);
+					} else if (msg.type === 'status') {
+						this.lineOnline = msg.online;
+						this.addLog('SYSTEM', `Linia: ${msg.online ? 'ONLINE' : 'OFFLINE'}`);
+					} else if (msg.type === 'error') {
+						this.errorBanner = msg.message;
+						this.addLog('BŁĄD', msg.message);
+					}
+				} catch {
+					// niepoprawny JSON
+				}
+			};
+
+			socket.onclose = () => {
+				if (disposed) return;
+				this.wsConnected = false;
+				this.lineOnline = false;
+				this.socket = null;
+				reconnectTimer = setTimeout(openSocket, 2500);
+			};
+
+			socket.onerror = () => {
+				socket.close();
+			};
+		};
+
+		openSocket();
+
+		return () => {
+			disposed = true;
+			if (reconnectTimer) clearTimeout(reconnectTimer);
+			this.socket?.close();
+			this.socket = null;
+			this.wsConnected = false;
+			this.lineOnline = false;
+		};
+	}
+
+	sendCommand(cmd: RobotCommand, source: CommandLogEntry['source'] = 'UI') {
+		this.errorBanner = null;
+		let summary: string = cmd.action;
+		if (cmd.action === 'SET_MODE') summary = `SET_MODE ${cmd.mode}`;
+		if (cmd.action === 'SET_RECIPE') summary = `SET_RECIPE ${cmd.recipe_id}`;
+		if (cmd.action === 'INJECT_FAULT') summary = `INJECT_FAULT ${cmd.target}`;
+
+		if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+			this.errorBanner = 'Brak połączenia WebSocket z backendem.';
+			this.addLog('BŁĄD', `Brak WS — ${summary}`);
+			return;
+		}
+
+		this.socket.send(JSON.stringify(cmd));
+		this.addLog(source, summary);
+	}
+
+	setRecipe(recipeId: RecipeId) {
+		if (this.recipeBlocked) {
+			const msg = `Zmiana receptury na ${recipeId} zablokowana (wymagany IDLE lub HOLD).`;
+			this.errorBanner = msg;
+			this.addLog('BŁĄD', msg);
+			return;
+		}
+		this.sendCommand({ action: 'SET_RECIPE', recipe_id: recipeId }, 'UI');
+	}
+
+	injectFault(target: FaultCode) {
+		this.sendCommand({ action: 'INJECT_FAULT', target }, 'UI');
+	}
+
+	async acknowledgeAlarm(id: number): Promise<AlarmItem | null> {
+		try {
+			const res = await fetch(`${API_URL}/api/alarms/${id}/ack`, { method: 'POST' });
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const updated = (await res.json()) as AlarmItem;
+			this.upsertAlarm(updated);
+			this.addLog('UI', `ACK #${id} (${updated.code})`);
+			return updated;
+		} catch {
+			this.errorBanner = `Nie udało się potwierdzić alarmu #${id}.`;
+			return null;
+		}
+	}
+
+	async acknowledgeAll() {
+		const ids = this.unackedAlarms.map((a) => a.id);
+		for (const id of ids) {
+			await this.acknowledgeAlarm(id);
+		}
+	}
+}
+
+export const scada = new ScadaStore();
