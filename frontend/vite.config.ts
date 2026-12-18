@@ -1,18 +1,15 @@
-import adapter from '@sveltejs/adapter-static';
-import { sveltekit } from '@sveltejs/kit/vite';
-import tailwindcss from '@tailwindcss/vite';
+
 import { defineConfig } from 'vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
-	plugins: [
-		tailwindcss(),
-		sveltekit({
-			adapter: adapter({
-				fallback: '404.html'
-			}),
-			paths: {
-				base: process.argv.includes('dev') ? '' : '/PIU-SCADA'
-			}
-		})
-	]
+    plugins: [sveltekit()],
+    resolve: {
+        alias: {
+            '#lib': fileURLToPath(
+                new URL('./src/lib', import.meta.url)
+            )
+        }
+    }
 });
