@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { STATIONS, STATION_ORDER } from '#lib/config.js';
 	import { SEV_META, alarmToStationId, formatTime } from '#lib/format.js';
 	import { scada } from '#lib/scada.svelte.js';
@@ -15,9 +16,11 @@
 			? STATIONS[STATION_ORDER[currentIndex + 1]]
 			: null
 	);
+
 	let stationAlarms = $derived(
 		scada.alarms.filter((a) => alarmToStationId(a.code) === station.id)
 	);
+
 	let isActiveFaultHere = $derived(
 		Boolean(station.faultCode && scada.telemetry?.active_fault === station.faultCode)
 	);
@@ -25,17 +28,23 @@
 
 <section class="w-full">
 	<div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-8">
-		<a href="/" class="font-mono text-xs text-[#1c2126] underline">
+		<a href={resolve('/')} class="font-mono text-xs text-[#1c2126] underline">
 			← Powrót do schematu linii
 		</a>
 		<div class="flex gap-4 font-mono text-xs">
 			{#if prevStation}
-				<a href="/stations/{prevStation.id}" class="text-[#3f464e] hover:text-[#1c2126]">
+				<a
+					href={resolve('/stations/[id]', { id: String(prevStation.id) })}
+					class="text-[#3f464e] hover:text-[#1c2126]"
+				>
 					← {prevStation.shortName}
 				</a>
 			{/if}
 			{#if nextStation}
-				<a href="/stations/{nextStation.id}" class="text-[#3f464e] hover:text-[#1c2126]">
+				<a
+					href={resolve('/stations/[id]', { id: String(nextStation.id) })}
+					class="text-[#3f464e] hover:text-[#1c2126]"
+				>
 					{nextStation.shortName} →
 				</a>
 			{/if}
@@ -232,7 +241,7 @@
 					{#each stationAlarms as alarm (alarm.id)}
 						<li>
 							<a
-								href="/alarms/{alarm.id}"
+								href={resolve('/alarms/[id]', { id: String(alarm.id) })}
 								class="flex flex-col gap-2 px-5 py-3.5 even:bg-[#cfd4da] hover:bg-[#c2c8cf] md:flex-row md:items-center md:px-8 {alarm.acknowledged
 									? 'opacity-55'
 									: ''}"

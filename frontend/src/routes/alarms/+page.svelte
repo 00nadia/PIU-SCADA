@@ -1,4 +1,6 @@
+
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { SEV_META, formatTime } from '#lib/format.js';
 	import { scada } from '#lib/scada.svelte.js';
 
@@ -44,7 +46,10 @@
 						? 'opacity-55'
 						: ''}"
 				>
-					<a href="/alarms/{alarm.id}" class="flex flex-1 flex-col gap-2 md:flex-row md:items-center">
+					<a
+						href={resolve('/alarms/[id]', { id: String(alarm.id) })}
+						class="flex flex-1 flex-col gap-2 md:flex-row md:items-center"
+					>
 						<span class="basis-1/6 font-mono text-xs text-[#4f5761] tabular-nums">
 							#{alarm.id} · {formatTime(alarm.ts)}
 						</span>

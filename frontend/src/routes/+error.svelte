@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 </script>
 
 <div class="flex min-h-[70vh] w-full flex-col items-center justify-center gap-5 bg-[#d6dbe0] px-6 text-center font-mono text-[#1c2126]">
@@ -11,13 +12,13 @@
 		<p class="mt-2 text-xs text-[#4f5761]">Sprawdź adres URL lub wróć do widoku linii.</p>
 		<div class="mt-5 flex gap-3">
 			<a
-				href="/"
+				href={resolve('/')}
 				class="border border-[#1f242a] bg-[#262b30] px-4 py-2 text-xs text-white hover:bg-[#3c444d]"
 			>
 				Powrót do linii
 			</a>
 			<a
-				href="/alarms"
+				href={resolve('/alarms')}
 				class="border border-[#6d7782] bg-[#d6dbe0] px-4 py-2 text-xs text-[#1c2126] hover:bg-[#c5cbd2]"
 			>
 				Lista alarmów

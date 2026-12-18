@@ -1,4 +1,6 @@
+
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { STATIONS } from '#lib/config.js';
 	import { SEV_META, alarmToStationId, formatDateTime } from '#lib/format.js';
 	import { scada } from '#lib/scada.svelte.js';
@@ -14,12 +16,12 @@
 
 <section class="w-full">
 	<div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-8">
-		<a href="/alarms" class="font-mono text-xs text-[#1c2126] underline">
+		<a href={resolve('/alarms')} class="font-mono text-xs text-[#1c2126] underline">
 			← Powrót do listy alarmów
 		</a>
 		{#if station}
 			<a
-				href="/stations/{station.id}"
+				href={resolve('/stations/[id]', { id: String(station.id) })}
 				class="border border-[#6d7782] bg-[#e6eaee] px-3 py-1.5 font-mono text-xs text-[#1c2126] hover:bg-[#c5cbd2]"
 			>
 				Otwórz stację: {station.shortName} →
