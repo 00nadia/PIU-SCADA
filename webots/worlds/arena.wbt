@@ -1,0 +1,3728 @@
+#VRML_SIM R2025a utf8
+
+WorldInfo {
+  info [
+    "PIU-SCADA L-shaped bottling production line concept scene."
+    "Standalone Supervisor-driven diorama ready for future MQTT/SCADA integration."
+  ]
+  title "PIU-SCADA Arena"
+  basicTimeStep 16
+}
+Viewpoint {
+  orientation -0.224457 0.371350 0.900954 1.181834
+  position -2.35 -3.95 3.05
+  near 0.05
+}
+Background {
+  skyColor [
+    0.84 0.88 0.92
+  ]
+}
+DirectionalLight {
+  ambientIntensity 0.65
+  color 1 0.98 0.94
+  direction -0.45 0.62 -0.64
+  intensity 1.85
+  castShadows TRUE
+}
+PointLight {
+  attenuation 0 0 0.2
+  color 0.92 0.95 1
+  intensity 1.4
+  location -0.8 -2.4 3.2
+}
+# Factory floor
+DEF FLOOR Solid {
+  translation -0.4 0.05 -0.05
+  name "floor"
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.78 0.80 0.83
+        metalness 0.05
+        roughness 0.82
+      }
+      geometry Box {
+        size 9.5 7.5 0.1
+      }
+    }
+  ]
+  boundingObject Box {
+    size 9.5 7.5 0.1
+  }
+}
+# Safety perimeter floor pad under the L-shaped production line
+DEF LINE_PAD Solid {
+  translation -0.52 0.06 0.004
+  name "line_pad"
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.30 0.33 0.38
+        metalness 0.05
+        roughness 0.85
+      }
+      geometry Box {
+        size 4.25 3.75 0.008
+      }
+    }
+  ]
+}
+# Main status signal tower (back center, clear of all arms)
+DEF LINE_TOWER Solid {
+  translation -0.45 1.32 0
+  name "line_tower"
+  children [
+    Pose {
+      translation 0 0 0.78
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.25 0.28 0.32
+            metalness 0.6
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 1.56
+            radius 0.02
+          }
+        }
+      ]
+    }
+    Pose {
+      translation 0 0 1.595
+      children [
+        Shape {
+          appearance DEF TOWER_GREEN_MAT PBRAppearance {
+            baseColor 0.10 0.80 0.25
+            emissiveColor 0.10 0.80 0.25
+            emissiveIntensity 1.4
+            roughness 0.2
+          }
+          geometry Cylinder {
+            height 0.075
+            radius 0.045
+          }
+        }
+      ]
+    }
+    Pose {
+      translation 0 0 1.675
+      children [
+        Shape {
+          appearance DEF TOWER_AMBER_MAT PBRAppearance {
+            baseColor 0.95 0.68 0.10
+            emissiveColor 0.95 0.68 0.10
+            emissiveIntensity 0.1
+            roughness 0.2
+          }
+          geometry Cylinder {
+            height 0.075
+            radius 0.045
+          }
+        }
+      ]
+    }
+    Pose {
+      translation 0 0 1.755
+      children [
+        Shape {
+          appearance DEF TOWER_RED_MAT PBRAppearance {
+            baseColor 0.92 0.14 0.14
+            emissiveColor 0.92 0.14 0.14
+            emissiveIntensity 0.1
+            roughness 0.2
+          }
+          geometry Cylinder {
+            height 0.075
+            radius 0.045
+          }
+        }
+      ]
+    }
+  ]
+}
+# 1. Rotary feeder carousel #1 — bottles (MAG_BOTTLES)
+DEF CAROUSEL Solid {
+  translation -1.85 0.75 0
+  name "carousel_bottles"
+  children [
+    Pose {
+      translation 0 0 0.28
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.22 0.25 0.30
+            metalness 0.3
+            roughness 0.55
+          }
+          geometry Cylinder {
+            height 0.56
+            radius 0.34
+          }
+        }
+      ]
+    }
+    DEF CAROUSEL_DISC Pose {
+      translation 0 0 0.58
+      rotation 0 0 1 0
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.52 0.56 0.62
+            metalness 0.65
+            roughness 0.32
+          }
+          geometry Cylinder {
+            height 0.04
+            radius 0.40
+          }
+        }
+        Pose {
+          translation 0 0 0.024
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.92 0.58 0.10
+                metalness 0.2
+                roughness 0.4
+              }
+              geometry Cylinder {
+                height 0.012
+                radius 0.095
+              }
+            }
+          ]
+        }
+        DEF CAROUSEL_BOTTLE_0 Transform {
+          translation 0.280 0.000 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.075
+              children [
+                Shape {
+                  appearance DEF CAROUSEL_BOTTLE_0_MAT PBRAppearance {
+                    baseColor 0.12 0.48 0.92
+                    metalness 0.05
+                    roughness 0.22
+                  }
+                  geometry Cylinder {
+                    height 0.15
+                    radius 0.036
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.168
+              children [
+                Shape {
+                  appearance USE CAROUSEL_BOTTLE_0_MAT
+                  geometry Cylinder {
+                    height 0.042
+                    radius 0.015
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAROUSEL_BOTTLE_1 Transform {
+          translation 0.140 0.242 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.075
+              children [
+                Shape {
+                  appearance DEF CAROUSEL_BOTTLE_1_MAT PBRAppearance {
+                    baseColor 0.12 0.48 0.92
+                    metalness 0.05
+                    roughness 0.22
+                  }
+                  geometry Cylinder {
+                    height 0.15
+                    radius 0.036
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.168
+              children [
+                Shape {
+                  appearance USE CAROUSEL_BOTTLE_1_MAT
+                  geometry Cylinder {
+                    height 0.042
+                    radius 0.015
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAROUSEL_BOTTLE_2 Transform {
+          translation -0.140 0.242 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.075
+              children [
+                Shape {
+                  appearance DEF CAROUSEL_BOTTLE_2_MAT PBRAppearance {
+                    baseColor 0.12 0.48 0.92
+                    metalness 0.05
+                    roughness 0.22
+                  }
+                  geometry Cylinder {
+                    height 0.15
+                    radius 0.036
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.168
+              children [
+                Shape {
+                  appearance USE CAROUSEL_BOTTLE_2_MAT
+                  geometry Cylinder {
+                    height 0.042
+                    radius 0.015
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAROUSEL_BOTTLE_3 Transform {
+          translation -0.280 0.000 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.075
+              children [
+                Shape {
+                  appearance DEF CAROUSEL_BOTTLE_3_MAT PBRAppearance {
+                    baseColor 0.12 0.48 0.92
+                    metalness 0.05
+                    roughness 0.22
+                  }
+                  geometry Cylinder {
+                    height 0.15
+                    radius 0.036
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.168
+              children [
+                Shape {
+                  appearance USE CAROUSEL_BOTTLE_3_MAT
+                  geometry Cylinder {
+                    height 0.042
+                    radius 0.015
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAROUSEL_BOTTLE_4 Transform {
+          translation -0.140 -0.242 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.075
+              children [
+                Shape {
+                  appearance DEF CAROUSEL_BOTTLE_4_MAT PBRAppearance {
+                    baseColor 0.12 0.48 0.92
+                    metalness 0.05
+                    roughness 0.22
+                  }
+                  geometry Cylinder {
+                    height 0.15
+                    radius 0.036
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.168
+              children [
+                Shape {
+                  appearance USE CAROUSEL_BOTTLE_4_MAT
+                  geometry Cylinder {
+                    height 0.042
+                    radius 0.015
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAROUSEL_BOTTLE_5 Transform {
+          translation 0.140 -0.242 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.075
+              children [
+                Shape {
+                  appearance DEF CAROUSEL_BOTTLE_5_MAT PBRAppearance {
+                    baseColor 0.12 0.48 0.92
+                    metalness 0.05
+                    roughness 0.22
+                  }
+                  geometry Cylinder {
+                    height 0.15
+                    radius 0.036
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.168
+              children [
+                Shape {
+                  appearance USE CAROUSEL_BOTTLE_5_MAT
+                  geometry Cylinder {
+                    height 0.042
+                    radius 0.015
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+# 2. Rotary feeder carousel #2 — caps (MAG_CAPS) beside R2
+DEF CAROUSEL_CAPS Solid {
+  translation 0.78 1.38 0
+  name "carousel_caps"
+  children [
+    Pose {
+      translation 0 0 0.28
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.22 0.25 0.30
+            metalness 0.3
+            roughness 0.55
+          }
+          geometry Cylinder {
+            height 0.56
+            radius 0.24
+          }
+        }
+      ]
+    }
+    DEF CAPS_CAROUSEL_DISC Pose {
+      translation 0 0 0.58
+      rotation 0 0 1 0
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.52 0.58 0.66
+            metalness 0.65
+            roughness 0.32
+          }
+          geometry Cylinder {
+            height 0.04
+            radius 0.30
+          }
+        }
+        Pose {
+          translation 0 0 0.024
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.18 0.60 0.92
+                metalness 0.2
+                roughness 0.4
+              }
+              geometry Cylinder {
+                height 0.012
+                radius 0.075
+              }
+            }
+          ]
+        }
+        DEF CAP_STOCK_0 Transform {
+          translation 0.180 0.000 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.028
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.95 0.96 0.99
+                    metalness 0.0
+                    roughness 0.32
+                  }
+                  geometry Cylinder {
+                    height 0.056
+                    radius 0.024
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.062
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.60 0.92
+                    metalness 0.05
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.016
+                    radius 0.025
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAP_STOCK_1 Transform {
+          translation 0.090 0.156 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.028
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.95 0.96 0.99
+                    metalness 0.0
+                    roughness 0.32
+                  }
+                  geometry Cylinder {
+                    height 0.056
+                    radius 0.024
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.062
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.60 0.92
+                    metalness 0.05
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.016
+                    radius 0.025
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAP_STOCK_2 Transform {
+          translation -0.090 0.156 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.028
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.95 0.96 0.99
+                    metalness 0.0
+                    roughness 0.32
+                  }
+                  geometry Cylinder {
+                    height 0.056
+                    radius 0.024
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.062
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.60 0.92
+                    metalness 0.05
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.016
+                    radius 0.025
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAP_STOCK_3 Transform {
+          translation -0.180 0.000 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.028
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.95 0.96 0.99
+                    metalness 0.0
+                    roughness 0.32
+                  }
+                  geometry Cylinder {
+                    height 0.056
+                    radius 0.024
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.062
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.60 0.92
+                    metalness 0.05
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.016
+                    radius 0.025
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAP_STOCK_4 Transform {
+          translation -0.090 -0.156 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.028
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.95 0.96 0.99
+                    metalness 0.0
+                    roughness 0.32
+                  }
+                  geometry Cylinder {
+                    height 0.056
+                    radius 0.024
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.062
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.60 0.92
+                    metalness 0.05
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.016
+                    radius 0.025
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        DEF CAP_STOCK_5 Transform {
+          translation 0.090 -0.156 0.02
+          scale 0.999 0.999 0.999
+          children [
+            Pose {
+              translation 0 0 0.028
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.95 0.96 0.99
+                    metalness 0.0
+                    roughness 0.32
+                  }
+                  geometry Cylinder {
+                    height 0.056
+                    radius 0.024
+                  }
+                }
+              ]
+            }
+            Pose {
+              translation 0 0 0.062
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.60 0.92
+                    metalness 0.05
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.016
+                    radius 0.025
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+# Segment 1 conveyor (+X along Y = +0.75, X = -1.25..+0.42, top at Z = 0.60)
+DEF CONVEYOR_1 Solid {
+  translation -0.415 0.75 0
+  name "conveyor_1"
+  children [
+    # Belt bed
+    Pose {
+      translation 0 0 0.56
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.14 0.16 0.19
+            metalness 0.05
+            roughness 0.85
+          }
+          geometry Box {
+            size 1.67 0.34 0.08
+          }
+        }
+      ]
+    }
+    # Outer back rail (+Y full length)
+    Pose {
+      translation 0.01 0.185 0.585
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.65 0.68 0.72 metalness 0.7 roughness 0.3 }
+          geometry Box { size 1.69 0.03 0.10 }
+        }
+      ]
+    }
+    # Inner front rail (-Y stops flush at L-corner X = +0.08)
+    Pose {
+      translation -0.17 -0.185 0.585
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.65 0.68 0.72 metalness 0.7 roughness 0.3 }
+          geometry Box { size 1.33 0.03 0.10 }
+        }
+      ]
+    }
+    # Support legs
+    Pose {
+      translation -0.70 0.13 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation -0.70 -0.13 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.66 0.13 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.66 -0.13 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+  ]
+}
+# Segment 2 conveyor (-Y along X = +0.25, Y = +0.58..-0.95, top at Z = 0.60)
+DEF CONVEYOR_2 Solid {
+  translation 0.25 -0.185 0
+  name "conveyor_2"
+  children [
+    # Belt bed
+    Pose {
+      translation 0 0 0.56
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.14 0.16 0.19
+            metalness 0.05
+            roughness 0.85
+          }
+          geometry Box {
+            size 0.34 1.53 0.08
+          }
+        }
+      ]
+    }
+    # Left rail (-X from corner edge Y=+0.58 down to -0.95)
+    Pose {
+      translation -0.185 0 0.585
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.65 0.68 0.72 metalness 0.7 roughness 0.3 }
+          geometry Box { size 0.03 1.53 0.10 }
+        }
+      ]
+    }
+    # Right outer rail (+X spans all the way around corner Y=+0.95 down to -0.95)
+    Pose {
+      translation 0.185 0.185 0.585
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.65 0.68 0.72 metalness 0.7 roughness 0.3 }
+          geometry Box { size 0.03 1.90 0.10 }
+        }
+      ]
+    }
+    # Support legs
+    Pose {
+      translation -0.13 0.55 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.13 0.55 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation -0.13 -0.62 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.13 -0.62 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.45 }
+          geometry Box { size 0.07 0.07 0.52 }
+        }
+      ]
+    }
+  ]
+}
+# Static dispenser gantry on Segment 1
+DEF DISPENSER Solid {
+  translation -0.45 0.75 0
+  name "dispenser"
+  children [
+    # Side pillars
+    Pose {
+      translation 0 0.24 0.98
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.4 }
+          geometry Box { size 0.08 0.06 0.76 }
+        }
+      ]
+    }
+    Pose {
+      translation 0 -0.24 0.98
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.26 0.29 0.34 metalness 0.5 roughness 0.4 }
+          geometry Box { size 0.08 0.06 0.76 }
+        }
+      ]
+    }
+    # Crossbar
+    Pose {
+      translation 0 0 1.36
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.22 0.25 0.30 metalness 0.45 roughness 0.45 }
+          geometry Box { size 0.18 0.56 0.08 }
+        }
+      ]
+    }
+    # Nozzle
+    Pose {
+      translation 0 0 1.13
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.72 0.75 0.78 metalness 0.85 roughness 0.2 }
+          geometry Cylinder { height 0.38 radius 0.032 }
+        }
+      ]
+    }
+    Pose {
+      translation 0 0 0.92
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.15 0.18 0.22 metalness 0.6 roughness 0.3 }
+          geometry Cylinder { height 0.04 radius 0.045 }
+        }
+      ]
+    }
+    # Translucent tank outer shell
+    Pose {
+      translation 0 0 1.62
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.80 0.92 1.0
+            metalness 0.05
+            roughness 0.12
+            transparency 0.68
+          }
+          geometry Cylinder { height 0.44 radius 0.165 }
+        }
+      ]
+    }
+    # Tank top cap
+    Pose {
+      translation 0 0 1.855
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.22 0.25 0.30 metalness 0.55 roughness 0.35 }
+          geometry Cylinder { height 0.035 radius 0.175 }
+        }
+      ]
+    }
+    # Dynamic liquid level inside tank
+    DEF TANK_LIQUID Transform {
+      translation 0 0 1.41
+      scale 1 1 0.95
+      children [
+        Pose {
+          translation 0 0 0.205
+          children [
+            Shape {
+              appearance DEF TANK_LIQUID_MAT PBRAppearance {
+                baseColor 0.14 0.56 0.96
+                metalness 0.05
+                roughness 0.18
+                transparency 0.15
+              }
+              geometry Cylinder { height 0.41 radius 0.145 }
+            }
+          ]
+        }
+      ]
+    }
+    # Dose indicator lamp
+    Pose {
+      translation 0 -0.29 1.36
+      children [
+        Shape {
+          appearance DEF DOSE_LAMP_MAT PBRAppearance {
+            baseColor 0.18 0.62 0.98
+            emissiveColor 0.18 0.62 0.98
+            emissiveIntensity 0.15
+            roughness 0.2
+          }
+          geometry Box { size 0.12 0.025 0.045 }
+        }
+      ]
+    }
+  ]
+}
+# Labeler station on Segment 2 between R2 and R3
+DEF LABELER Solid {
+  translation 0.25 -0.15 0
+  name "labeler"
+  children [
+    # Frame side pillars (along X)
+    Pose {
+      translation -0.24 0 0.86
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.28 0.31 0.36 metalness 0.55 roughness 0.4 }
+          geometry Box { size 0.06 0.14 0.52 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.24 0 0.86
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.28 0.31 0.36 metalness 0.55 roughness 0.4 }
+          geometry Box { size 0.06 0.14 0.52 }
+        }
+      ]
+    }
+    # Top bridge housing
+    Pose {
+      translation 0 0 1.12
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.20 0.24 0.30 metalness 0.45 roughness 0.4 }
+          geometry Box { size 0.56 0.20 0.12 }
+        }
+      ]
+    }
+    # Side cabinet holding label reel (on -X side facing camera)
+    Pose {
+      translation -0.34 0 0.72
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.32 0.35 0.40 metalness 0.45 roughness 0.45 }
+          geometry Box { size 0.16 0.22 0.24 }
+        }
+      ]
+    }
+    # Label tape reel (spins slightly when applying)
+    DEF LABELER_REEL Pose {
+      translation -0.34 0 0.90
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.96 0.80 0.18 metalness 0.0 roughness 0.45 }
+          geometry Cylinder { height 0.09 radius 0.10 }
+        }
+        Shape {
+          appearance PBRAppearance { baseColor 0.22 0.25 0.30 metalness 0.5 roughness 0.35 }
+          geometry Cylinder { height 0.10 radius 0.032 }
+        }
+        Shape {
+          appearance PBRAppearance { baseColor 0.95 0.95 0.95 metalness 0.0 roughness 0.5 }
+          geometry Box { size 0.18 0.015 0.095 }
+        }
+      ]
+    }
+    # Applicator roller head beside conveyor bottle path
+    Pose {
+      translation -0.10 0 0.69
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.92 0.56 0.10 metalness 0.2 roughness 0.35 }
+          geometry Cylinder { height 0.09 radius 0.028 }
+        }
+      ]
+    }
+    # Labeler status lamp on front facing camera
+    Pose {
+      translation 0 -0.105 1.12
+      children [
+        Shape {
+          appearance DEF LABELER_LAMP_MAT PBRAppearance {
+            baseColor 0.98 0.78 0.14
+            emissiveColor 0.98 0.78 0.14
+            emissiveIntensity 0.12
+            roughness 0.2
+          }
+          geometry Box { size 0.14 0.02 0.045 }
+        }
+      ]
+    }
+  ]
+}
+# Quality-check sensor gate between LABELER and R3
+DEF QC_GATE Solid {
+  translation 0.25 -0.52 0
+  name "qc_gate"
+  children [
+    # Slim left/right pillars
+    Pose {
+      translation -0.22 0 0.80
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.20 0.24 0.30 metalness 0.6 roughness 0.35 }
+          geometry Box { size 0.045 0.08 0.44 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.22 0 0.80
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.20 0.24 0.30 metalness 0.6 roughness 0.35 }
+          geometry Box { size 0.045 0.08 0.44 }
+        }
+      ]
+    }
+    # Top sensor arch crossbar
+    Pose {
+      translation 0 0 1.02
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.16 0.20 0.26 metalness 0.55 roughness 0.35 }
+          geometry Box { size 0.49 0.11 0.065 }
+        }
+      ]
+    }
+    # Downward optical sensor pod
+    Pose {
+      translation 0 0 0.965
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.12 0.14 0.18 metalness 0.6 roughness 0.3 }
+          geometry Cylinder { height 0.05 radius 0.036 }
+        }
+      ]
+    }
+    # Translucent vertical scan beam curtain
+    Pose {
+      translation 0 0 0.77
+      children [
+        Shape {
+          appearance DEF QC_BEAM_MAT PBRAppearance {
+            baseColor 0.15 0.82 0.98
+            emissiveColor 0.15 0.82 0.98
+            emissiveIntensity 0.6
+            transparency 0.68
+            roughness 0.15
+          }
+          geometry Box { size 0.38 0.01 0.34 }
+        }
+      ]
+    }
+    # Prominent QC result indicator lamp (front + top)
+    Pose {
+      translation 0 -0.06 1.02
+      children [
+        Shape {
+          appearance DEF QC_LAMP_MAT PBRAppearance {
+            baseColor 0.15 0.82 0.98
+            emissiveColor 0.15 0.82 0.98
+            emissiveIntensity 0.35
+            roughness 0.2
+          }
+          geometry Box { size 0.16 0.02 0.04 }
+        }
+      ]
+    }
+    Pose {
+      translation 0 0 1.08
+      children [
+        Shape {
+          appearance USE QC_LAMP_MAT
+          geometry Cylinder { height 0.06 radius 0.04 }
+        }
+      ]
+    }
+  ]
+}
+DEF R1_STATION Solid {
+  translation -1.350 1.280 0
+  name "r1_station"
+  children [
+    # Pedestal (vertical cylinder along Z)
+    Pose {
+      translation 0 0 0.30
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.22 0.25 0.30
+            metalness 0.35
+            roughness 0.55
+          }
+          geometry Cylinder {
+            height 0.60
+            radius 0.13
+          }
+        }
+      ]
+    }
+    # Base flange
+    Pose {
+      translation 0 0 0.615
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.16 0.18 0.22
+            metalness 0.5
+            roughness 0.4
+          }
+          geometry Cylinder {
+            height 0.03
+            radius 0.15
+          }
+        }
+      ]
+    }
+    # Status beacon pole
+    Pose {
+      translation 0.17 0.13 0.48
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.35 0.38 0.42
+            metalness 0.6
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.96
+            radius 0.014
+          }
+        }
+      ]
+    }
+    # Status beacon lamp
+    Pose {
+      translation 0.17 0.13 0.99
+      children [
+        Shape {
+          appearance DEF R1_BEACON_MAT PBRAppearance {
+            baseColor 0.15 0.85 0.25
+            emissiveColor 0.15 0.85 0.25
+            emissiveIntensity 1.2
+            metalness 0.0
+            roughness 0.2
+          }
+          geometry Cylinder {
+            height 0.08
+            radius 0.038
+          }
+        }
+      ]
+    }
+    # Rotating turret (yaw around Z)
+    DEF R1_YAW Pose {
+      translation 0 0 0.960
+      rotation 0 0 1 -1.5707963
+      children [
+        Pose {
+          translation 0 0 -0.17
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.94 0.56 0.10
+                metalness 0.25
+                roughness 0.35
+              }
+              geometry Cylinder {
+                height 0.34
+                radius 0.085
+              }
+            }
+          ]
+        }
+        # Shoulder hinge drum (horizontal along Y)
+        Pose {
+          translation 0 0 0
+          rotation 1 0 0 1.5707963
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.16 0.18 0.22
+                metalness 0.5
+                roughness 0.4
+              }
+              geometry Cylinder {
+                height 0.19
+                radius 0.068
+              }
+            }
+          ]
+        }
+        # Upper arm (pitch around Y)
+        DEF R1_SHOULDER Pose {
+          translation 0 0 0
+          rotation 0 1 0 -0.55
+          children [
+            Pose {
+              translation 0.225 0 0
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.94 0.56 0.10
+                    metalness 0.25
+                    roughness 0.35
+                  }
+                  geometry Box {
+                    size 0.450 0.075 0.075
+                  }
+                }
+              ]
+            }
+            # Elbow joint
+            DEF R1_ELBOW Pose {
+              translation 0.450 0 0
+              rotation 0 1 0 1.65
+              children [
+                # Elbow hinge drum (horizontal along Y)
+                Pose {
+                  rotation 1 0 0 1.5707963
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.16 0.18 0.22
+                        metalness 0.5
+                        roughness 0.4
+                      }
+                      geometry Cylinder {
+                        height 0.13
+                        radius 0.056
+                      }
+                    }
+                  ]
+                }
+                Pose {
+                  translation 0.225 0 0
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.94 0.56 0.10
+                        metalness 0.25
+                        roughness 0.35
+                      }
+                      geometry Box {
+                        size 0.450 0.06 0.06
+                      }
+                    }
+                  ]
+                }
+                # Wrist (kept vertical by controller)
+                DEF R1_WRIST Pose {
+                  translation 0.450 0 0
+                  rotation 0 1 0 -1.10
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.16 0.18 0.22
+                        metalness 0.5
+                        roughness 0.4
+                      }
+                      geometry Sphere {
+                        radius 0.042
+                      }
+                    }
+                  Pose {
+                    translation 0 0 -0.045
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.22 0.25 0.30
+                          metalness 0.6
+                          roughness 0.35
+                        }
+                        geometry Box {
+                          size 0.10 0.055 0.04
+                        }
+                      }
+                    ]
+                  }
+                  Pose {
+                    translation 0 0.042 -0.095
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.14 0.16 0.20
+                          metalness 0.4
+                          roughness 0.45
+                        }
+                        geometry Box {
+                          size 0.045 0.014 0.08
+                        }
+                      }
+                    ]
+                  }
+                  Pose {
+                    translation 0 -0.042 -0.095
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.14 0.16 0.20
+                          metalness 0.4
+                          roughness 0.45
+                        }
+                        geometry Box {
+                          size 0.045 0.014 0.08
+                        }
+                      }
+                    ]
+                  }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+DEF R2_STATION Solid {
+  translation 0.780 0.750 0
+  name "r2_station"
+  children [
+    # Pedestal (vertical cylinder along Z)
+    Pose {
+      translation 0 0 0.30
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.22 0.25 0.30
+            metalness 0.35
+            roughness 0.55
+          }
+          geometry Cylinder {
+            height 0.60
+            radius 0.13
+          }
+        }
+      ]
+    }
+    # Base flange
+    Pose {
+      translation 0 0 0.615
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.16 0.18 0.22
+            metalness 0.5
+            roughness 0.4
+          }
+          geometry Cylinder {
+            height 0.03
+            radius 0.15
+          }
+        }
+      ]
+    }
+    # Status beacon pole
+    Pose {
+      translation 0.17 0.13 0.48
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.35 0.38 0.42
+            metalness 0.6
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.96
+            radius 0.014
+          }
+        }
+      ]
+    }
+    # Status beacon lamp
+    Pose {
+      translation 0.17 0.13 0.99
+      children [
+        Shape {
+          appearance DEF R2_BEACON_MAT PBRAppearance {
+            baseColor 0.15 0.85 0.25
+            emissiveColor 0.15 0.85 0.25
+            emissiveIntensity 1.2
+            metalness 0.0
+            roughness 0.2
+          }
+          geometry Cylinder {
+            height 0.08
+            radius 0.038
+          }
+        }
+      ]
+    }
+    # Rotating turret (yaw around Z)
+    DEF R2_YAW Pose {
+      translation 0 0 0.960
+      rotation 0 0 1 -1.5707963
+      children [
+        Pose {
+          translation 0 0 -0.17
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.18 0.58 0.88
+                metalness 0.25
+                roughness 0.35
+              }
+              geometry Cylinder {
+                height 0.34
+                radius 0.085
+              }
+            }
+          ]
+        }
+        # Shoulder hinge drum (horizontal along Y)
+        Pose {
+          translation 0 0 0
+          rotation 1 0 0 1.5707963
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.16 0.18 0.22
+                metalness 0.5
+                roughness 0.4
+              }
+              geometry Cylinder {
+                height 0.19
+                radius 0.068
+              }
+            }
+          ]
+        }
+        # Upper arm (pitch around Y)
+        DEF R2_SHOULDER Pose {
+          translation 0 0 0
+          rotation 0 1 0 -0.55
+          children [
+            Pose {
+              translation 0.225 0 0
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.18 0.58 0.88
+                    metalness 0.25
+                    roughness 0.35
+                  }
+                  geometry Box {
+                    size 0.450 0.075 0.075
+                  }
+                }
+              ]
+            }
+            # Elbow joint
+            DEF R2_ELBOW Pose {
+              translation 0.450 0 0
+              rotation 0 1 0 1.65
+              children [
+                # Elbow hinge drum (horizontal along Y)
+                Pose {
+                  rotation 1 0 0 1.5707963
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.16 0.18 0.22
+                        metalness 0.5
+                        roughness 0.4
+                      }
+                      geometry Cylinder {
+                        height 0.13
+                        radius 0.056
+                      }
+                    }
+                  ]
+                }
+                Pose {
+                  translation 0.225 0 0
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.18 0.58 0.88
+                        metalness 0.25
+                        roughness 0.35
+                      }
+                      geometry Box {
+                        size 0.450 0.06 0.06
+                      }
+                    }
+                  ]
+                }
+                # Wrist (kept vertical by controller)
+                DEF R2_WRIST Pose {
+                  translation 0.450 0 0
+                  rotation 0 1 0 -1.10
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.16 0.18 0.22
+                        metalness 0.5
+                        roughness 0.4
+                      }
+                      geometry Sphere {
+                        radius 0.042
+                      }
+                    }
+                  Pose {
+                    translation 0 0 -0.055
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.25 0.28 0.34
+                          metalness 0.7
+                          roughness 0.3
+                        }
+                        geometry Cylinder {
+                          height 0.11
+                          radius 0.028
+                        }
+                      }
+                    ]
+                  }
+                  DEF R2_SPINNER Pose {
+                    translation 0 0 -0.115
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.15 0.65 0.95
+                          metalness 0.5
+                          roughness 0.25
+                        }
+                        geometry Cylinder {
+                          height 0.03
+                          radius 0.042
+                        }
+                      }
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.95 0.95 0.95
+                          metalness 0.0
+                          roughness 0.4
+                        }
+                        geometry Box {
+                          size 0.09 0.014 0.022
+                        }
+                      }
+                      # Cap visibly held under spinner while R2 transfers from cap carousel
+                      DEF R2_HELD_CAP Transform {
+                        translation 0 0 -0.024
+                        scale 0.001 0.001 0.001
+                        children [
+                          Shape {
+                            appearance PBRAppearance {
+                              baseColor 0.95 0.96 0.99
+                              metalness 0.0
+                              roughness 0.3
+                            }
+                            geometry Cylinder {
+                              height 0.022
+                              radius 0.020
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+DEF R3_STATION Solid {
+  translation 0.250 -1.350 0
+  name "r3_station"
+  children [
+    # Pedestal (vertical cylinder along Z)
+    Pose {
+      translation 0 0 0.30
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.22 0.25 0.30
+            metalness 0.35
+            roughness 0.55
+          }
+          geometry Cylinder {
+            height 0.60
+            radius 0.13
+          }
+        }
+      ]
+    }
+    # Base flange
+    Pose {
+      translation 0 0 0.615
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.16 0.18 0.22
+            metalness 0.5
+            roughness 0.4
+          }
+          geometry Cylinder {
+            height 0.03
+            radius 0.15
+          }
+        }
+      ]
+    }
+    # Status beacon pole
+    Pose {
+      translation 0.17 0.13 0.48
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.35 0.38 0.42
+            metalness 0.6
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.96
+            radius 0.014
+          }
+        }
+      ]
+    }
+    # Status beacon lamp
+    Pose {
+      translation 0.17 0.13 0.99
+      children [
+        Shape {
+          appearance DEF R3_BEACON_MAT PBRAppearance {
+            baseColor 0.15 0.85 0.25
+            emissiveColor 0.15 0.85 0.25
+            emissiveIntensity 1.2
+            metalness 0.0
+            roughness 0.2
+          }
+          geometry Cylinder {
+            height 0.08
+            radius 0.038
+          }
+        }
+      ]
+    }
+    # Rotating turret (yaw around Z)
+    DEF R3_YAW Pose {
+      translation 0 0 0.960
+      rotation 0 0 1 -1.5707963
+      children [
+        Pose {
+          translation 0 0 -0.17
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.94 0.56 0.10
+                metalness 0.25
+                roughness 0.35
+              }
+              geometry Cylinder {
+                height 0.34
+                radius 0.085
+              }
+            }
+          ]
+        }
+        # Shoulder hinge drum (horizontal along Y)
+        Pose {
+          translation 0 0 0
+          rotation 1 0 0 1.5707963
+          children [
+            Shape {
+              appearance PBRAppearance {
+                baseColor 0.16 0.18 0.22
+                metalness 0.5
+                roughness 0.4
+              }
+              geometry Cylinder {
+                height 0.19
+                radius 0.068
+              }
+            }
+          ]
+        }
+        # Upper arm (pitch around Y)
+        DEF R3_SHOULDER Pose {
+          translation 0 0 0
+          rotation 0 1 0 -0.55
+          children [
+            Pose {
+              translation 0.225 0 0
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.94 0.56 0.10
+                    metalness 0.25
+                    roughness 0.35
+                  }
+                  geometry Box {
+                    size 0.450 0.075 0.075
+                  }
+                }
+              ]
+            }
+            # Elbow joint
+            DEF R3_ELBOW Pose {
+              translation 0.450 0 0
+              rotation 0 1 0 1.65
+              children [
+                # Elbow hinge drum (horizontal along Y)
+                Pose {
+                  rotation 1 0 0 1.5707963
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.16 0.18 0.22
+                        metalness 0.5
+                        roughness 0.4
+                      }
+                      geometry Cylinder {
+                        height 0.13
+                        radius 0.056
+                      }
+                    }
+                  ]
+                }
+                Pose {
+                  translation 0.225 0 0
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.94 0.56 0.10
+                        metalness 0.25
+                        roughness 0.35
+                      }
+                      geometry Box {
+                        size 0.450 0.06 0.06
+                      }
+                    }
+                  ]
+                }
+                # Wrist (kept vertical by controller)
+                DEF R3_WRIST Pose {
+                  translation 0.450 0 0
+                  rotation 0 1 0 -1.10
+                  children [
+                    Shape {
+                      appearance PBRAppearance {
+                        baseColor 0.16 0.18 0.22
+                        metalness 0.5
+                        roughness 0.4
+                      }
+                      geometry Sphere {
+                        radius 0.042
+                      }
+                    }
+                  Pose {
+                    translation 0 0 -0.045
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.22 0.25 0.30
+                          metalness 0.6
+                          roughness 0.35
+                        }
+                        geometry Box {
+                          size 0.10 0.055 0.04
+                        }
+                      }
+                    ]
+                  }
+                  Pose {
+                    translation 0 0.042 -0.095
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.14 0.16 0.20
+                          metalness 0.4
+                          roughness 0.45
+                        }
+                        geometry Box {
+                          size 0.045 0.014 0.08
+                        }
+                      }
+                    ]
+                  }
+                  Pose {
+                    translation 0 -0.042 -0.095
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.14 0.16 0.20
+                          metalness 0.4
+                          roughness 0.45
+                        }
+                        geometry Box {
+                          size 0.045 0.014 0.08
+                        }
+                      }
+                    ]
+                  }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+# OK output crate (green) — right side (+90 deg from conveyor end)
+DEF OK_CRATE Solid {
+  translation 0.85 -1.35 0
+  name "ok_crate"
+  children [
+    # Stand
+    Pose {
+      translation 0 0 0.26
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.24 0.27 0.32 metalness 0.35 roughness 0.55 }
+          geometry Box { size 0.52 0.40 0.52 }
+        }
+      ]
+    }
+    # Crate bottom
+    Pose {
+      translation 0 0 0.53
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.14 0.62 0.30 metalness 0.05 roughness 0.5 }
+          geometry Box { size 0.52 0.40 0.02 }
+        }
+      ]
+    }
+    # Crate walls
+    Pose {
+      translation 0 0.19 0.58
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.14 0.62 0.30 metalness 0.05 roughness 0.5 }
+          geometry Box { size 0.52 0.02 0.08 }
+        }
+      ]
+    }
+    Pose {
+      translation 0 -0.19 0.58
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.14 0.62 0.30 metalness 0.05 roughness 0.5 }
+          geometry Box { size 0.52 0.02 0.08 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.25 0 0.58
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.14 0.62 0.30 metalness 0.05 roughness 0.5 }
+          geometry Box { size 0.02 0.36 0.08 }
+        }
+      ]
+    }
+    Pose {
+      translation -0.25 0 0.58
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.14 0.62 0.30 metalness 0.05 roughness 0.5 }
+          geometry Box { size 0.02 0.36 0.08 }
+        }
+      ]
+    }
+  ]
+}
+# Reject bin (red) — left side (-90 deg from conveyor end)
+DEF REJECT_BIN Solid {
+  translation -0.32 -1.35 0
+  name "reject_bin"
+  children [
+    # Bottom
+    Pose {
+      translation 0 0 0.02
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.22 0.12 0.12 metalness 0.1 roughness 0.6 }
+          geometry Box { size 0.42 0.34 0.04 }
+        }
+      ]
+    }
+    # Walls
+    Pose {
+      translation 0 0.16 0.25
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.78 0.16 0.16 metalness 0.05 roughness 0.45 }
+          geometry Box { size 0.42 0.025 0.46 }
+        }
+      ]
+    }
+    Pose {
+      translation 0 -0.16 0.25
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.78 0.16 0.16 metalness 0.05 roughness 0.45 }
+          geometry Box { size 0.42 0.025 0.46 }
+        }
+      ]
+    }
+    Pose {
+      translation 0.20 0 0.25
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.78 0.16 0.16 metalness 0.05 roughness 0.45 }
+          geometry Box { size 0.025 0.34 0.46 }
+        }
+      ]
+    }
+    Pose {
+      translation -0.20 0 0.25
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.78 0.16 0.16 metalness 0.05 roughness 0.45 }
+          geometry Box { size 0.025 0.34 0.46 }
+        }
+      ]
+    }
+  ]
+}
+# Recycled bottle pool (24 bottles managed by Supervisor)
+DEF BOTTLE_0 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_0_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_0_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_0_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_0_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_1 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_1_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_1_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_1_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_1_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_2 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_2_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_2_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_2_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_2_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_3 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_3_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_3_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_3_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_3_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_4 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_4_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_4_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_4_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_4_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_5 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_5_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_5_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_5_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_5_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_6 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_6_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_6_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_6_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_6_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_7 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_7_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_7_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_7_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_7_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_8 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_8_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_8_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_8_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_8_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_9 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_9_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_9_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_9_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_9_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_10 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_10_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_10_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_10_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_10_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_11 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_11_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_11_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_11_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_11_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_12 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_12_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_12_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_12_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_12_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_13 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_13_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_13_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_13_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_13_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_14 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_14_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_14_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_14_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_14_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_15 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_15_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_15_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_15_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_15_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_16 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_16_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_16_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_16_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_16_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_17 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_17_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_17_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_17_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_17_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_18 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_18_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_18_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_18_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_18_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_19 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_19_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_19_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_19_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_19_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_20 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_20_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_20_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_20_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_20_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_21 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_21_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_21_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_21_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_21_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_22 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_22_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_22_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_22_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_22_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+DEF BOTTLE_23 Transform {
+  translation 0 0 -5
+  scale 0.999 0.999 0.999
+  children [
+    # Bottle body
+    Pose {
+      translation 0 0 0.075
+      children [
+        Shape {
+          appearance DEF BOTTLE_23_MAT PBRAppearance {
+            baseColor 0.12 0.48 0.92
+            metalness 0.05
+            roughness 0.22
+          }
+          geometry Cylinder {
+            height 0.15
+            radius 0.036
+          }
+        }
+      ]
+    }
+    # Bottle label stripe (applied ONLY at LABELER between R2 and R3)
+    DEF BOTTLE_23_LABEL Transform {
+      translation 0 0 0.08
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.96 0.97 0.99
+            metalness 0.0
+            roughness 0.6
+          }
+          geometry Cylinder {
+            height 0.055
+            radius 0.0376
+          }
+        }
+      ]
+    }
+    # Bottle neck
+    Pose {
+      translation 0 0 0.168
+      children [
+        Shape {
+          appearance USE BOTTLE_23_MAT
+          geometry Cylinder {
+            height 0.042
+            radius 0.015
+          }
+        }
+      ]
+    }
+    # Bottle cap (applied ONLY at R2 capper)
+    DEF BOTTLE_23_CAP Transform {
+      translation 0 0 0.194
+      scale 0.001 0.001 0.001
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.95 0.96 0.99
+            metalness 0.0
+            roughness 0.35
+          }
+          geometry Cylinder {
+            height 0.022
+            radius 0.019
+          }
+        }
+      ]
+    }
+  ]
+}
+# Supervisor controller robot (hidden logic unit)
+Robot {
+  translation 0 0 0.02
+  name "line_supervisor"
+  controller "robot_controller"
+  supervisor TRUE
+}
