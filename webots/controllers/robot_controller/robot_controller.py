@@ -519,6 +519,14 @@ class ProductionLineController:
         self.changeover_timer = 0.0
         self.resume_after_changeover = True
 
+        # Production plan (total bottles target)
+        self.plan_active = False
+        self.plan_target_bottles: Optional[int] = None
+        self.plan_baseline_total = 0
+        self.plan_produced_total = 0
+        self.plan_draining = False
+        self.plan_completed = False
+
         self.last_hud_update = -1.0
         self.sim_time = 0.0
 
@@ -534,6 +542,53 @@ class ProductionLineController:
             "[KEYS] SPACE=Run/Hold | R=Change Recipe (drain + 5s) | E=E-STOP | "
             "1/2/3=Fault R1/R2/R3 | C=Clear Fault | M=Refill Mag | T=Refill Tank | D=Force Defect"
         )
+
+    def _total_bottles_processed(self) -> int:
+        return (
+            self.bottles_ok
+            + self.reject_no_cap
+            + self.reject_dose
+            + self.reject_label
+        )
+
+    def set_production_plan(self, target_bottles: Optional[int], recipe_id: Optional[str] = None) -> None:
+        if recipe_id and recipe_id in RECIPES and recipe_id != self.recipe_id:
+            self.set_recipe(recipe_id)
+        if target_bottles is None or target_bottles <= 0:
+            self.plan_active = False
+            self.plan_target_bottles = None
+            self.plan_draining = False
+            self.plan_completed = False
+            print("[PLAN] Cleared")
+            return
+        self.plan_active = True
+        self.plan_target_bottles = int(target_bottles)
+        self.plan_baseline_total = self._total_bottles_processed()
+        self.plan_produced_total = 0
+        self.plan_draining = False
+        self.plan_completed = False
+        print(f"[PLAN] Active -> target={self.plan_target_bottles} total bottles")
+
+    def _step_production_plan(self) -> None:
+        if not self.plan_active or self.plan_target_bottles is None:
+            return
+        curr_total = self._total_bottles_processed()
+        if curr_total < self.plan_baseline_total:
+            self.plan_baseline_total = curr_total
+        self.plan_produced_total = max(0, curr_total - self.plan_baseline_total)
+
+        if not self.plan_draining and self.plan_produced_total >= self.plan_target_bottles:
+            self.plan_draining = True
+            print(f"[PLAN] Target reached ({self.plan_produced_total}/{self.plan_target_bottles}) -> draining")
+
+        if self.plan_draining and not self._has_active_bottles():
+            self._dispatch_batch(partial=True)
+            self.plan_active = False
+            self.plan_draining = False
+            self.plan_completed = True
+            if self.packml_state == "EXECUTE":
+                self._enter_packml_state("HOLDING", next_state="HELD", reason="plan completed")
+            print(f"[PLAN] Completed ({self.plan_produced_total}/{self.plan_target_bottles})")
 
     # ------------------------------------------------------------------
     # PackML state helpers
@@ -764,6 +819,10 @@ class ProductionLineController:
             "packml_state_code": PACKML_STATE_CODES.get(self.packml_state, 0),
             "packml_substate": self.changeover_phase or "NORMAL",
             "packml_timers_s": {k: round(v, 1) for k, v in self.packml_timers_s.items() if v > 0.0},
+            "plan_active": self.plan_active,
+            "plan_target_bottles": self.plan_target_bottles,
+            "plan_produced_total": self.plan_produced_total,
+            "plan_completed": self.plan_completed,
         }
 
     # ------------------------------------------------------------------
@@ -957,6 +1016,7 @@ class ProductionLineController:
         if self.r1_phase == "IDLE":
             if (
                 self.changeover_phase is None
+                and not self.plan_draining
                 and self.mag_bottles > 0
                 and self._conveyor_entry_clear()
             ):
@@ -1350,6 +1410,7 @@ class ProductionLineController:
                     self._step_conveyor_and_stations(dt)
                     self._step_r2(dt)
                     self._step_r3(dt)
+                    self._step_production_plan()
                     if self.changeover_phase == "DRAINING" and not self._has_active_bottles():
                         self.changeover_phase = "CHANGEOVER"
                         self.changeover_timer = CHANGEOVER_S
@@ -1423,6 +1484,13 @@ class ProductionLineController:
                 self.refill_mag()
             elif action == "REFILL_TANK":
                 self.refill_tank()
+            elif action == "SET_PLAN":
+                raw_target = cmd.get("target_bottles")
+                target = int(raw_target) if raw_target is not None else None
+                recipe = str(cmd.get("recipe_id") or "").upper().strip() or None
+                self.set_production_plan(target, recipe)
+            elif action == "CLEAR_PLAN":
+                self.set_production_plan(None)
 
 
 if __name__ == "__main__":
