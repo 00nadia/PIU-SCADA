@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { FAULT_OPTIONS } from '#lib/config.js';
 	import { scada } from '#lib/scada.svelte.js';
+	import type { RecipeId } from '#lib/types.js';
+
+	let planTargetInput = $state(24);
+	let planRecipeInput = $state<RecipeId | ''>('');
+
+	function submitPlan() {
+		scada.setPlan(planTargetInput, planRecipeInput || undefined);
+	}
 </script>
 
 {#if scada.drawerOpen}
@@ -123,6 +131,73 @@
 				>
 					<div class="text-sm font-bold">MINI</div>
 					<div class="text-[11px] opacity-80">250 ml · R2 BYPASS</div>
+				</button>
+			</div>
+		</div>
+
+		<div class="space-y-3 p-5 font-mono">
+			<div class="flex items-center justify-between text-xs text-[#4f5761]">
+				<span>Plan produkcji (szt. łącznie)</span>
+				{#if scada.planActive && scada.planTarget}
+					<span class="font-bold text-[#1c2126]">
+						{scada.planProduced}/{scada.planTarget} ({scada.planProgressPct.toFixed(0)}%)
+					</span>
+				{:else if scada.planCompleted}
+					<span class="text-[#166534]">UKOŃCZONO ({scada.planProduced})</span>
+				{/if}
+			</div>
+
+			{#if scada.planActive && scada.planTarget}
+				<div class="h-2 w-full overflow-hidden border border-[#5f6873] bg-[#c5cbd2]">
+					<div
+						class="h-full bg-[#262b30] transition-all duration-200"
+						style="width: {scada.planProgressPct}%"
+					></div>
+				</div>
+			{/if}
+
+			<div class="grid grid-cols-2 gap-2">
+				<label class="space-y-1 text-[11px] text-[#4f5761]">
+					<span>Liczba sztuk</span>
+					<input
+						type="number"
+						min="1"
+						step="1"
+						bind:value={planTargetInput}
+						disabled={scada.planBlocked}
+						class="w-full border border-[#7c858f] bg-[#edf0f2] px-2.5 py-2 text-xs text-[#1c2126] disabled:opacity-45"
+					/>
+				</label>
+				<label class="space-y-1 text-[11px] text-[#4f5761]">
+					<span>Receptura</span>
+					<select
+						bind:value={planRecipeInput}
+						disabled={scada.planBlocked}
+						class="w-full border border-[#7c858f] bg-[#edf0f2] px-2 py-2 text-xs text-[#1c2126] disabled:opacity-45"
+					>
+						<option value="">Bieżąca</option>
+						<option value="STD">STD</option>
+						<option value="MINI">MINI</option>
+					</select>
+				</label>
+			</div>
+
+			<div class="grid grid-cols-2 gap-2">
+				<button
+					type="button"
+					disabled={scada.planBlocked}
+					onclick={submitPlan}
+					class="cursor-pointer border border-[#1f242a] bg-[#2b3138] py-2 text-xs text-white hover:bg-[#3c444d] disabled:cursor-not-allowed disabled:opacity-40"
+				>
+					Ustaw plan
+				</button>
+				<button
+					type="button"
+					disabled={scada.controlsOffline || (!scada.planActive && !scada.planCompleted)}
+					onclick={() => scada.clearPlan()}
+					class="cursor-pointer border border-[#6d7782] bg-[#e6eaee] py-2 text-xs text-[#1c2126] hover:bg-[#c5cbd2] disabled:cursor-not-allowed disabled:opacity-40"
+				>
+					Wyczyść plan
 				</button>
 			</div>
 		</div>

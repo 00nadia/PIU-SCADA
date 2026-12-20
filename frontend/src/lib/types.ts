@@ -58,6 +58,10 @@ export interface TelemetryData {
 	packml_state_code?: number;
 	packml_substate?: string;
 	packml_timers_s?: Record<string, number>;
+	plan_active?: boolean;
+	plan_target_bottles?: number | null;
+	plan_produced_total?: number;
+	plan_completed?: boolean;
 }
 
 export interface AlarmItem {
@@ -81,7 +85,9 @@ export type RobotCommand =
 	| { action: 'SET_RECIPE'; recipe_id: RecipeId }
 	| { action: 'REFILL_MAG' }
 	| { action: 'REFILL_TANK' }
-	| { action: 'INJECT_FAULT'; target: FaultCode };
+	| { action: 'INJECT_FAULT'; target: FaultCode }
+	| { action: 'SET_PLAN'; target_bottles: number; recipe_id?: RecipeId }
+	| { action: 'CLEAR_PLAN' };
 
 export interface CommandLogEntry {
 	id: number;
@@ -90,8 +96,17 @@ export interface CommandLogEntry {
 	text: string;
 }
 
+export interface PlanState {
+	active: boolean;
+	target_bottles: number;
+	produced_total: number;
+	recipe_id: RecipeId;
+	completed: boolean;
+}
+
 export type WsIncomingMessage =
 	| { type: 'telemetry'; data: TelemetryData }
 	| { type: 'alarm'; data: AlarmItem }
 	| { type: 'status'; online: boolean; line_id?: string }
-	| { type: 'error'; message: string };
+	| { type: 'error'; message: string }
+	| { type: 'plan'; data: PlanState | null };
