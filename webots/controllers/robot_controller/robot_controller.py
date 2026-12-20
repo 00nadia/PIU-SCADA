@@ -1,17 +1,3 @@
-"""Standalone Webots R2025a Supervisor controller for the PIU-SCADA L-shaped bottling line.
-
-Stations:
-- Carousel #1 (bottles) -> R1 -> Conveyor 1 (+X) -> Static Dispenser
-- L-corner (90 deg turn) at R2 <-> Carousel #2 (caps)
-- Conveyor 2 (-Y) -> Labeler (applies label ONLY here) -> Conveyor end
-- R3 (exact +/-90 deg swings, NO 180 deg turn):
-    right (+90 deg) -> OK green crate (auto-slotted batch packing)
-    left  (-90 deg) -> Red reject bin (sorted defects)
-
-Single 1D path arc-length coordinate guarantees bottles never touch or overlap.
-State/telemetry names and command methods follow docs/contract.md so MQTT can be plugged in later.
-"""
-
 from __future__ import annotations
 
 import math
@@ -28,9 +14,6 @@ import threading
 
 import paho.mqtt.client as mqtt
 
-# ---------------------------------------------------------------------------
-# Geometry constants (matching arena.wbt)
-# ---------------------------------------------------------------------------
 WORK_Z = 0.60
 SHOULDER_Z = 0.96
 L1 = 0.45
@@ -40,44 +23,37 @@ R1_BASE = (-1.35, 1.28)
 R2_BASE = (0.78, 0.75)
 R3_BASE = (0.25, -1.35)
 
-# Carousel #1 pickup & Carousel #2 cap pickup
 P_PICK = (-1.57, 0.75, WORK_Z)
 P_CAP_PICK = (0.78, 1.20, WORK_Z)
 
-# L-shaped conveyor 1D path stations (arc length s in meters)
-# Segment 1 (+X at Y=+0.75): X = -1.13 + s
-# Segment 2 (-Y at X=+0.25): Y = +0.75 - (s - S_CAP)
-S_IN = 0.00      # (-1.13, +0.75)
-S_DOSE = 0.68    # (-0.45, +0.75)
-S_CAP = 1.38     # (+0.25, +0.75)  <- L-corner
-S_LABEL = 2.28   # (+0.25, -0.15)
-S_QC = 2.65      # (+0.25, -0.52)  <- QC sensor gate
-S_OUT = 2.98     # (+0.25, -0.85)
+S_IN = 0.00
+S_DOSE = 0.68
+S_CAP = 1.38
+S_LABEL = 2.28
+S_QC = 2.65
+S_OUT = 2.98
 
 P_IN = (-1.13, 0.75, WORK_Z)
 P_CAP = (0.25, 0.75, WORK_Z)
 P_OUT = (0.25, -0.85, WORK_Z)
 
-# R3 exits (exact +/-90 deg from P_OUT (+0.25, -0.85) around R3 (+0.25, -1.35))
-OK_CRATE_CENTER = (0.85, -1.35, 0.54)     # 0 deg (East)
-REJECT_BIN_CENTER = (-0.32, -1.35, 0.06)  # 180 deg (West)
+OK_CRATE_CENTER = (0.85, -1.35, 0.54)
+REJECT_BIN_CENTER = (-0.32, -1.35, 0.06)
 
 WRIST_TO_BOTTLE = 0.18
 GRIP_LIFT_Z = 0.99
 
-# Strict anti-collision bottle spacing (bottle diameter = 0.072 m -> ~19 cm clear gap!)
 MIN_BOTTLE_GAP = 0.26
 MIN_IN_CLEAR = 0.34
 
 CAROUSEL_MAX_BOTTLES = 50
 CAROUSEL_MAX_CAPS = 50
 BOTTLE_POOL_SIZE = 24
-CONV_SPEED = 0.55  # m/s
+CONV_SPEED = 0.55
 LABEL_TIME_S = 0.65
 QC_SCAN_S = 0.30
 CHANGEOVER_S = 5.0
 
-# PackML transition dwell times (s) so states are observable in telemetry/UI
 TRANSITION_TIMERS = {
     "STARTING": 1.0,
     "HOLDING": 0.6,
@@ -112,9 +88,6 @@ PACKML_STATE_CODES = {
 
 PARK_Z = -5.0
 
-# ---------------------------------------------------------------------------
-# Recipes (aligned with docs/contract.md)
-# ---------------------------------------------------------------------------
 RECIPES = {
     "STD": {
         "label": "STD (500 ml, blue)",
@@ -126,7 +99,7 @@ RECIPES = {
         "tank_use_pct": 4.0,
         "r2_active": True,
         "batch_size": 6,
-        "grid": (2, 3),  # rows (Y), cols (X)
+        "grid": (2, 3),
         "slot_spacing": (0.12, 0.115),
         "nominal_cycle_s": 3.5,
     },
@@ -159,7 +132,6 @@ def clamp(v: float, lo: float, hi: float) -> float:
 
 
 def path_to_xy(s: float) -> tuple[float, float]:
-    """Convert 1D arc-length coordinate s along L-shaped conveyor to world (x, y)."""
     if s <= S_CAP:
         return (-1.13 + s, 0.75)
     return (0.25, 0.75 - (s - S_CAP))
@@ -168,7 +140,6 @@ def path_to_xy(s: float) -> tuple[float, float]:
 def solve_2link_ik(
     base_xy: tuple[float, float], target_xyz: tuple[float, float, float]
 ) -> tuple[float, float, float]:
-    """Analytical elbow-up IK for a 4-DOF arm keeping wrist vertical."""
     dx = target_xyz[0] - base_xy[0]
     dy = target_xyz[1] - base_xy[1]
     yaw = math.atan2(dy, dx)
@@ -179,7 +150,7 @@ def solve_2link_ik(
     d_min = abs(L1 - L2) + 0.02
     d = clamp(math.hypot(r, h), d_min, d_max)
     cos_b = clamp((d * d - L1 * L1 - L2 * L2) / (2.0 * L1 * L2), -1.0, 1.0)
-    b = -math.acos(cos_b)  # elbow up
+    b = -math.acos(cos_b)
     k1 = L1 + L2 * math.cos(b)
     k2 = L2 * math.sin(b)
     a = math.atan2(h, r) - math.atan2(k2, k1)
@@ -199,8 +170,6 @@ def arm_fk_wrist(
 
 
 class ArmRig:
-    """Supervisor Pose controller for one articulated arm."""
-
     def __init__(
         self,
         sup: Supervisor,
@@ -216,7 +185,9 @@ class ArmRig:
         self.wrist_node = sup.getFromDef(f"{prefix}_WRIST")
         self.beacon_mat = sup.getFromDef(f"{prefix}_BEACON_MAT")
         self.spinner_node = sup.getFromDef(f"{prefix}_SPINNER") if has_spinner else None
-        self.held_cap_node = sup.getFromDef(f"{prefix}_HELD_CAP") if has_spinner else None
+        self.held_cap_node = (
+            sup.getFromDef(f"{prefix}_HELD_CAP") if has_spinner else None
+        )
 
         self.home_xyz = home_xyz
         self.pos = list(home_xyz)
@@ -228,7 +199,6 @@ class ArmRig:
     def move_toward(
         self, target: tuple[float, float, float], speed: float, dt: float
     ) -> bool:
-        """Linear Cartesian glide to target. Returns True when reached."""
         dx = target[0] - self.pos[0]
         dy = target[1] - self.pos[1]
         dz = target[2] - self.pos[2]
@@ -272,7 +242,9 @@ class ArmRig:
             [0.0, 1.0, 0.0, self.a + self.b]
         )
 
-    def set_beacon(self, color: tuple[float, float, float], intensity: float = 1.2) -> None:
+    def set_beacon(
+        self, color: tuple[float, float, float], intensity: float = 1.2
+    ) -> None:
         if self.beacon_mat is not None:
             self.beacon_mat.getField("baseColor").setSFColor(list(color))
             self.beacon_mat.getField("emissiveColor").setSFColor(list(color))
@@ -314,7 +286,11 @@ class Bottle:
         self.set_label_visible(False)
 
     def set_transform(
-        self, x: float, y: float, z: float, scale: Optional[tuple[float, float, float]] = None
+        self,
+        x: float,
+        y: float,
+        z: float,
+        scale: Optional[tuple[float, float, float]] = None,
     ) -> None:
         self.x, self.y, self.z = x, y, z
         self.pose_node.getField("translation").setSFVec3f([x, y, z])
@@ -382,7 +358,9 @@ class ScadaMqttBridge:
                 print(f"[MQTT] Connect retry: {exc}")
                 self._stop.wait(3.0)
 
-    def _on_connect(self, client, userdata, flags, reason_code, properties=None) -> None:
+    def _on_connect(
+        self, client, userdata, flags, reason_code, properties=None
+    ) -> None:
         client.publish(self.topic_status, payload="online", qos=1, retain=True)
         client.subscribe(self.topic_cmd, qos=1)
         print(f"[MQTT] Connected to {self.host}:{self.port}")
@@ -397,12 +375,16 @@ class ScadaMqttBridge:
 
     def publish_telemetry(self, telemetry: dict) -> None:
         if self.client.is_connected():
-            self.client.publish(self.topic_telemetry, json.dumps(telemetry), qos=0, retain=True)
+            self.client.publish(
+                self.topic_telemetry, json.dumps(telemetry), qos=0, retain=True
+            )
 
     def close(self) -> None:
         self._stop.set()
         try:
-            self.client.publish(self.topic_status, payload="offline", qos=1, retain=True)
+            self.client.publish(
+                self.topic_status, payload="offline", qos=1, retain=True
+            )
             self.client.disconnect()
         except Exception:
             pass
@@ -415,7 +397,6 @@ class ProductionLineController:
         self.kb = Keyboard()
         self.kb.enable(self.timestep)
 
-        # Scene handles
         self.carousel_disc = self.sup.getFromDef("CAROUSEL_DISC")
         self.carousel_bottles = [
             self.sup.getFromDef(f"CAROUSEL_BOTTLE_{i}") for i in range(6)
@@ -455,7 +436,6 @@ class ProductionLineController:
         for b in self.pool:
             b.park()
 
-        # SCADA & PackML state
         self.packml_state = "EXECUTE"
         self.line_state = "RUN"
         self.mode = "AUTO"
@@ -482,6 +462,11 @@ class ProductionLineController:
         self.planned_s = 0.0
         self.runtime_s = 0.0
 
+        self.r1_starved = False
+        self.r2_starved = False
+        self.dose_starved = False
+        self.last_counter_reset_ts: Optional[float] = None
+
         self.carousel_angle = 0.0
         self.caps_carousel_angle = 0.0
         self.reel_angle = 0.0
@@ -489,7 +474,6 @@ class ProductionLineController:
         self.crate_bottles: list[Bottle] = []
         self.reject_bottles: list[Bottle] = []
 
-        # Sub-state machines
         self.r1_phase = "IDLE"
         self.r1_bottle: Optional[Bottle] = None
         self.r1_carrying = False
@@ -506,16 +490,15 @@ class ProductionLineController:
 
         self.qc_bottle: Optional[Bottle] = None
         self.qc_timer = 0.0
-        self.qc_last_result = "IDLE"  # IDLE | OK | NG
+        self.qc_last_result = "IDLE"
         self.qc_flash_timer = 0.0
 
         self.r3_phase = "IDLE"
         self.r3_bottle: Optional[Bottle] = None
         self.r3_carrying = False
 
-        # Recipe changeover state (drain line -> 5s pause -> apply new recipe)
         self.pending_recipe_id: Optional[str] = None
-        self.changeover_phase: Optional[str] = None  # None | "DRAINING" | "CHANGEOVER"
+        self.changeover_phase: Optional[str] = None
         self.changeover_timer = 0.0
         self.resume_after_changeover = True
 
@@ -535,9 +518,6 @@ class ProductionLineController:
             "1/2/3=Fault R1/R2/R3 | C=Clear Fault | M=Refill Mag | T=Refill Tank | D=Force Defect"
         )
 
-    # ------------------------------------------------------------------
-    # PackML state helpers
-    # ------------------------------------------------------------------
     def _sync_legacy_line_state(self) -> None:
         mapping = {
             "EXECUTE": "RUN",
@@ -615,9 +595,6 @@ class ProductionLineController:
             if self.packml_state not in ("SUSPENDING", "EXECUTE"):
                 self._enter_packml_state("EXECUTE", reason="draining")
 
-    # ------------------------------------------------------------------
-    # Commands (ready to be connected to MQTT later)
-    # ------------------------------------------------------------------
     def start(self) -> None:
         if self.estop_active or self.active_fault:
             print("[CMD] START blocked — active fault/ESTOP")
@@ -627,12 +604,18 @@ class ProductionLineController:
             print("[CMD] START queued — will resume after changeover")
             return
         if self.packml_state in ("IDLE", "STOPPED"):
-            self._enter_packml_state("RESETTING", next_state="STARTING", reason="CMD START")
+            self._enter_packml_state(
+                "RESETTING", next_state="STARTING", reason="CMD START"
+            )
             self._pending_reset = True
         elif self.packml_state == "HELD":
-            self._enter_packml_state("UNHOLDING", next_state="EXECUTE", reason="CMD START")
+            self._enter_packml_state(
+                "UNHOLDING", next_state="EXECUTE", reason="CMD START"
+            )
         elif self.packml_state == "SUSPENDED":
-            self._enter_packml_state("UNSUSPENDING", next_state="EXECUTE", reason="CMD START")
+            self._enter_packml_state(
+                "UNSUSPENDING", next_state="EXECUTE", reason="CMD START"
+            )
         print(f"[CMD] START -> {self.packml_state}")
 
     def stop(self) -> None:
@@ -652,7 +635,9 @@ class ProductionLineController:
             self.estop_active = False
             print("[CMD] RESET_ESTOP")
             if self.active_fault is None and self.packml_state == "ABORTED":
-                self._enter_packml_state("CLEARING", next_state="STOPPED", reason="ESTOP cleared")
+                self._enter_packml_state(
+                    "CLEARING", next_state="STOPPED", reason="ESTOP cleared"
+                )
 
     def inject_fault(self, fault_code: str) -> None:
         if fault_code in ("FAULT_R1", "FAULT_R2", "FAULT_R3", "JAM_CONV"):
@@ -665,12 +650,22 @@ class ProductionLineController:
             print(f"[CMD] RESET_FAULT ({self.active_fault})")
             self.active_fault = None
             if not self.estop_active and self.packml_state == "ABORTED":
-                self._enter_packml_state("CLEARING", next_state="STOPPED", reason="fault cleared")
+                self._enter_packml_state(
+                    "CLEARING", next_state="STOPPED", reason="fault cleared"
+                )
 
     def _has_active_bottles(self) -> bool:
-        if self.r1_phase != "IDLE" or self.r2_phase != "IDLE" or self.r3_phase != "IDLE":
+        if (
+            self.r1_phase != "IDLE"
+            or self.r2_phase != "IDLE"
+            or self.r3_phase != "IDLE"
+        ):
             return True
-        if self.dose_bottle is not None or self.label_bottle is not None or self.qc_bottle is not None:
+        if (
+            self.dose_bottle is not None
+            or self.label_bottle is not None
+            or self.qc_bottle is not None
+        ):
             return True
         return any(
             b.stage in CONVEYOR_STAGES or b.stage in ("R1_CARRY", "R3_CARRY")
@@ -727,26 +722,83 @@ class ProductionLineController:
     def refill_mag(self) -> None:
         self.mag_bottles = CAROUSEL_MAX_BOTTLES
         self.mag_caps = CAROUSEL_MAX_CAPS
+        self.r1_starved = False
+        self.r2_starved = False
         print("[CMD] REFILL_MAG -> 50/50")
 
     def refill_tank(self) -> None:
         self.tank_level_pct = 100.0
+        self.dose_starved = False
         print("[CMD] REFILL_TANK -> 100%")
+
+    def reset_counters(self) -> None:
+        self.batch_fill = 0
+        self.batch_count = 0
+        self.bottles_ok = 0
+        self.reject_no_cap = 0
+        self.reject_dose = 0
+        self.reject_label = 0
+        self._clear_crate()
+        for b in list(self.reject_bottles):
+            b.park()
+        self.reject_bottles.clear()
+        self.last_counter_reset_ts = self.sim_time
+        print("[CMD] RESET_COUNTERS -> ok/reject/batch counters cleared")
 
     def get_telemetry(self) -> dict:
         recipe = RECIPES[self.recipe_id]
-        r2_state = "FAULT" if self.active_fault == "FAULT_R2" else (
-            "BYPASS" if not recipe["r2_active"] else ("RUN" if self.line_state == "RUN" else "IDLE")
+        r1_state = (
+            "FAULT"
+            if self.active_fault == "FAULT_R1"
+            else (
+                "STOPPED"
+                if self.r1_starved
+                else ("RUN" if self.line_state == "RUN" else "IDLE")
+            )
         )
+        r2_state = (
+            "FAULT"
+            if self.active_fault == "FAULT_R2"
+            else (
+                "STOPPED"
+                if self.r2_starved
+                else (
+                    "BYPASS"
+                    if not recipe["r2_active"]
+                    else ("RUN" if self.line_state == "RUN" else "IDLE")
+                )
+            )
+        )
+        r3_state = (
+            "FAULT"
+            if self.active_fault == "FAULT_R3"
+            else ("RUN" if self.line_state == "RUN" else "IDLE")
+        )
+        dose_state = (
+            "STOPPED"
+            if self.dose_starved
+            else ("RUN" if self.line_state == "RUN" else "IDLE")
+        )
+        starved_stations = [
+            name
+            for name, flag in (
+                ("R1", self.r1_starved),
+                ("R2", self.r2_starved),
+                ("DOSER", self.dose_starved),
+            )
+            if flag
+        ]
         return {
             "line_id": "line-1",
             "line_state": self.line_state,
             "mode": self.mode,
             "estop": self.estop_active,
             "recipe_id": self.recipe_id,
-            "r1_state": "FAULT" if self.active_fault == "FAULT_R1" else ("RUN" if self.line_state == "RUN" else "IDLE"),
+            "r1_state": r1_state,
             "r2_state": r2_state,
-            "r3_state": "FAULT" if self.active_fault == "FAULT_R3" else ("RUN" if self.line_state == "RUN" else "IDLE"),
+            "r3_state": r3_state,
+            "dose_state": dose_state,
+            "starved_stations": starved_stations,
             "active_fault": self.active_fault,
             "mag_bottles": self.mag_bottles,
             "mag_caps": self.mag_caps,
@@ -763,12 +815,11 @@ class ProductionLineController:
             "packml_state": self.packml_state,
             "packml_state_code": PACKML_STATE_CODES.get(self.packml_state, 0),
             "packml_substate": self.changeover_phase or "NORMAL",
-            "packml_timers_s": {k: round(v, 1) for k, v in self.packml_timers_s.items() if v > 0.0},
+            "packml_timers_s": {
+                k: round(v, 1) for k, v in self.packml_timers_s.items() if v > 0.0
+            },
         }
 
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
     def _recipe(self) -> dict:
         return RECIPES[self.recipe_id]
 
@@ -782,7 +833,7 @@ class ProductionLineController:
                 b.qc_rejected = False
                 b.s = S_IN
                 b.set_cap_visible(False)
-                b.set_label_visible(False)  # NO label until LABELER station!
+                b.set_label_visible(False)
                 b.set_color(rec["color"])
                 b.set_transform(P_PICK[0], P_PICK[1], P_PICK[2], rec["scale"])
                 return b
@@ -823,13 +874,17 @@ class ProductionLineController:
                 [0.0, 0.0, 1.0, self.caps_carousel_angle]
             )
 
-        vis_bottles = min(6, math.ceil(self.mag_bottles / 8.0)) if self.mag_bottles > 0 else 0
+        vis_bottles = (
+            min(6, math.ceil(self.mag_bottles / 8.0)) if self.mag_bottles > 0 else 0
+        )
         scale = self._recipe()["scale"]
         for i, node in enumerate(self.carousel_bottles):
             if node is not None:
                 f = node.getField("scale")
                 if f is not None:
-                    f.setSFVec3f(list(scale if i < vis_bottles else (0.001, 0.001, 0.001)))
+                    f.setSFVec3f(
+                        list(scale if i < vis_bottles else (0.001, 0.001, 0.001))
+                    )
 
         vis_caps = min(6, math.ceil(self.mag_caps / 8.0)) if self.mag_caps > 0 else 0
         for i, node in enumerate(self.cap_stocks):
@@ -843,18 +898,25 @@ class ProductionLineController:
         lvl = clamp(self.tank_level_pct / 100.0, 0.02, 1.0)
         self.tank_liquid.getField("scale").setSFVec3f([1.0, 1.0, lvl])
 
-        dosing_now = self.dose_bottle is not None and self.packml_state == "EXECUTE"
-        self.dose_lamp_mat.getField("emissiveIntensity").setSFFloat(1.8 if dosing_now else 0.12)
+        dosing_now = (
+            self.dose_bottle is not None
+            and self.packml_state == "EXECUTE"
+            and not self.dose_starved
+        )
+        self.dose_lamp_mat.getField("emissiveIntensity").setSFFloat(
+            1.8 if dosing_now else 0.12
+        )
 
         labeling_now = self.label_bottle is not None and self.packml_state == "EXECUTE"
-        self.labeler_lamp_mat.getField("emissiveIntensity").setSFFloat(1.8 if labeling_now else 0.12)
+        self.labeler_lamp_mat.getField("emissiveIntensity").setSFFloat(
+            1.8 if labeling_now else 0.12
+        )
         if labeling_now:
             self.reel_angle += 3.2 * dt
             self.labeler_reel.getField("rotation").setSFRotation(
                 [0.0, 0.0, 1.0, self.reel_angle]
             )
 
-        # QC gate indicator lamp + translucent scan beam
         if self.qc_flash_timer > 0.0:
             self.qc_flash_timer = max(0.0, self.qc_flash_timer - dt)
             if self.qc_flash_timer == 0.0 and self.qc_bottle is None:
@@ -881,28 +943,40 @@ class ProductionLineController:
 
     def _update_lights(self) -> None:
         is_fault = self.packml_state in ("ABORTING", "ABORTED")
-        is_run = self.packml_state == "EXECUTE" and self.changeover_phase != "CHANGEOVER"
+        is_run = (
+            self.packml_state == "EXECUTE" and self.changeover_phase != "CHANGEOVER"
+        )
         self.tower_green.getField("emissiveIntensity").setSFFloat(
             1.6 if is_run else 0.08
-            )
+        )
         self.tower_amber.getField("emissiveIntensity").setSFFloat(
             1.6 if (not is_run and not is_fault) else 0.08
         )
         self.tower_red.getField("emissiveIntensity").setSFFloat(
             1.8 if is_fault else 0.08
-            )
+        )
 
-        def beacon_for(fault_name: str, bypass: bool = False) -> tuple[float, float, float]:
+        def beacon_for(
+            fault_name: str, starved: bool = False, bypass: bool = False
+        ) -> tuple[float, float, float]:
             if self.estop_active or self.active_fault == fault_name:
                 return COL_RED
+            if starved:
+                return COL_AMBER
             if bypass:
                 return COL_CYAN
             if self.packml_state == "EXECUTE":
                 return COL_GREEN
             return COL_AMBER
 
-        self.r1.set_beacon(beacon_for("FAULT_R1"))
-        self.r2.set_beacon(beacon_for("FAULT_R2", bypass=not self._recipe()["r2_active"]))
+        self.r1.set_beacon(beacon_for("FAULT_R1", starved=self.r1_starved))
+        self.r2.set_beacon(
+            beacon_for(
+                "FAULT_R2",
+                starved=self.r2_starved,
+                bypass=not self._recipe()["r2_active"],
+            )
+        )
         self.r3.set_beacon(beacon_for("FAULT_R3"))
 
     def _poll_keyboard(self) -> None:
@@ -947,13 +1021,16 @@ class ProductionLineController:
         return True
 
     def _mark_defect(self, b: Bottle, reason: str) -> None:
-        # Only record the potential defect here; color change & rejection happen at QC_GATE!
         b.defect = reason
 
-    # ------------------------------------------------------------------
-    # Station step logic
-    # ------------------------------------------------------------------
     def _step_r1(self, dt: float) -> None:
+        if self.mag_bottles <= 0 and self.r1_phase == "IDLE" and not self.r1_carrying:
+            self.r1_starved = True
+            self.r1.move_toward(self.r1.home_xyz, 0.75, dt)
+            return
+        if self.mag_bottles > 0:
+            self.r1_starved = False
+
         if self.r1_phase == "IDLE":
             if (
                 self.changeover_phase is None
@@ -967,7 +1044,9 @@ class ProductionLineController:
             if self.r1.move_toward((P_PICK[0], P_PICK[1], GRIP_LIFT_Z), 0.95, dt):
                 self.r1_phase = "PICK_DOWN"
         elif self.r1_phase == "PICK_DOWN":
-            if self.r1.move_toward((P_PICK[0], P_PICK[1], P_PICK[2] + WRIST_TO_BOTTLE), 0.85, dt):
+            if self.r1.move_toward(
+                (P_PICK[0], P_PICK[1], P_PICK[2] + WRIST_TO_BOTTLE), 0.85, dt
+            ):
                 b = self._acquire_bottle()
                 if b is not None:
                     self.mag_bottles -= 1
@@ -984,7 +1063,9 @@ class ProductionLineController:
             if self.r1.move_toward((P_IN[0], P_IN[1], GRIP_LIFT_Z), 1.0, dt):
                 self.r1_phase = "PLACE_DOWN"
         elif self.r1_phase == "PLACE_DOWN":
-            if self.r1.move_toward((P_IN[0], P_IN[1], P_IN[2] + WRIST_TO_BOTTLE), 0.85, dt):
+            if self.r1.move_toward(
+                (P_IN[0], P_IN[1], P_IN[2] + WRIST_TO_BOTTLE), 0.85, dt
+            ):
                 if self.r1_bottle is not None:
                     self.r1_bottle.s = S_IN
                     self.r1_bottle.set_transform(P_IN[0], P_IN[1], P_IN[2])
@@ -1002,7 +1083,6 @@ class ProductionLineController:
 
     def _step_conveyor_and_stations(self, dt: float) -> None:
         rec = self._recipe()
-        # Sort front-to-back by 1D arc-length s so spacing is strictly enforced
         active = sorted(
             (b for b in self.pool if b.stage in CONVEYOR_STAGES),
             key=lambda b: b.s,
@@ -1018,10 +1098,18 @@ class ProductionLineController:
                 b.s = min(target_s, b.s + CONV_SPEED * dt)
                 if abs(b.s - S_DOSE) < 1e-3 and self.dose_bottle is None:
                     if rec["dose_active"]:
+                        if self.tank_level_pct <= 0.5:
+                            self.dose_starved = True
+                            x, y = path_to_xy(b.s)
+                            b.set_transform(x, y, WORK_Z)
+                            prev_s = b.s
+                            continue
+                        self.dose_starved = False
                         b.stage = "DOSING"
                         self.dose_bottle = b
                         self.dose_timer = rec["dose_s"]
                     else:
+                        self.dose_starved = False
                         b.stage = "CONV_TO_CAP"
 
             elif b.stage == "DOSING":
@@ -1030,9 +1118,11 @@ class ProductionLineController:
                     rate = rec["tank_use_pct"] / max(rec["dose_s"], 0.1)
                     self.tank_level_pct = max(0.0, self.tank_level_pct - rate * dt)
                 if self.dose_timer <= 0.0:
-                    if self.tank_level_pct <= 0.5 or (
-                        self.force_next_defect and random.random() < 0.35
-                    ) or random.random() < 0.04:
+                    if (
+                        self.tank_level_pct <= 0.5
+                        or (self.force_next_defect and random.random() < 0.35)
+                        or random.random() < 0.04
+                    ):
                         self._mark_defect(b, "DOSE_ERR")
                         self.force_next_defect = False
                     b.stage = "CONV_TO_CAP"
@@ -1043,10 +1133,18 @@ class ProductionLineController:
                 b.s = min(target_s, b.s + CONV_SPEED * dt)
                 if abs(b.s - S_CAP) < 1e-3 and self.r2_bottle is None:
                     if rec["r2_active"]:
+                        if self.mag_caps <= 0:
+                            self.r2_starved = True
+                            x, y = path_to_xy(b.s)
+                            b.set_transform(x, y, WORK_Z)
+                            prev_s = b.s
+                            continue
+                        self.r2_starved = False
                         b.stage = "CAPPING"
                         self.r2_bottle = b
-                        self.r2_phase = "CAP_PICK_ABOVE" if self.mag_caps > 0 else "NO_CAP_SKIP"
+                        self.r2_phase = "CAP_PICK_ABOVE"
                     else:
+                        self.r2_starved = False
                         b.stage = "CONV_TO_LABEL"
 
             elif b.stage == "CONV_TO_LABEL":
@@ -1060,7 +1158,9 @@ class ProductionLineController:
             elif b.stage == "LABELING":
                 self.label_timer -= dt
                 if self.label_timer <= 0.0:
-                    label_err = (self.force_next_defect and b.defect is None) or random.random() < 0.05
+                    label_err = (
+                        self.force_next_defect and b.defect is None
+                    ) or random.random() < 0.05
                     if label_err and b.defect is None:
                         self._mark_defect(b, "LABEL_ERR")
                         b.set_label_visible(False)
@@ -1084,7 +1184,7 @@ class ProductionLineController:
                     b.qc_checked = True
                     if b.defect is not None:
                         b.qc_rejected = True
-                        b.set_color(DEFECT_COLOR)  # Color change happens ONLY after QC gate!
+                        b.set_color(DEFECT_COLOR)
                         self.qc_last_result = "NG"
                         print(f"[QC] REJECT detected: {b.defect}")
                     else:
@@ -1100,16 +1200,24 @@ class ProductionLineController:
                 if abs(b.s - S_OUT) < 1e-3:
                     b.stage = "WAIT_R3"
 
-            # Apply exact world XY from arc-length s
             x, y = path_to_xy(b.s)
             b.set_transform(x, y, WORK_Z)
             prev_s = b.s
 
     def _step_r2(self, dt: float) -> None:
         if not self._recipe()["r2_active"]:
+            self.r2_starved = False
             self.r2.set_held_cap(False)
             self.r2.move_toward(self.r2.home_xyz, 0.75, dt)
             return
+
+        if self.mag_caps <= 0 and self.r2_bottle is None:
+            self.r2_starved = True
+            self.r2.set_held_cap(False)
+            self.r2.move_toward(self.r2.home_xyz, 0.75, dt)
+            return
+        if self.mag_caps > 0:
+            self.r2_starved = False
 
         if self.r2_bottle is None:
             self.r2.set_held_cap(False)
@@ -1177,7 +1285,7 @@ class ProductionLineController:
             ready = next((b for b in self.pool if b.stage == "WAIT_R3"), None)
             if ready is not None:
                 self.r3_bottle = ready
-                self.r3_carrying = False  # Stay on conveyor until gripper arrives!
+                self.r3_carrying = False
                 self.r3_phase = "GO_PICK_ABOVE"
             else:
                 self.r3.move_toward(self.r3.home_xyz, 0.85, dt)
@@ -1187,8 +1295,9 @@ class ProductionLineController:
                 self.r3_phase = "PICK_DOWN"
 
         elif self.r3_phase == "PICK_DOWN":
-            if self.r3.move_toward((P_OUT[0], P_OUT[1], P_OUT[2] + WRIST_TO_BOTTLE), 0.9, dt):
-                # Bottle immediately leaves the conveyor line the instant it is grabbed!
+            if self.r3.move_toward(
+                (P_OUT[0], P_OUT[1], P_OUT[2] + WRIST_TO_BOTTLE), 0.9, dt
+            ):
                 if self.r3_bottle is not None:
                     self.r3_bottle.stage = "R3_CARRY"
                     self.r3_carrying = True
@@ -1199,7 +1308,6 @@ class ProductionLineController:
                 self.r3_phase = "TO_DROP_ABOVE"
 
         elif self.r3_phase == "TO_DROP_ABOVE":
-            # Exact +/-90 deg swing around R3 (+0.25, -1.35) using QC gate verdict
             if self.r3_bottle is not None and self.r3_bottle.qc_rejected:
                 tx, ty = REJECT_BIN_CENTER[0], REJECT_BIN_CENTER[1]
             else:
@@ -1218,7 +1326,6 @@ class ProductionLineController:
                     OK_CRATE_CENTER[2] + WRIST_TO_BOTTLE + 0.06,
                 )
             if self.r3.move_toward(target, 0.9, dt):
-                # Immediately empty gripper at drop point!
                 self.r3_carrying = False
                 self.r3_bottle = None
                 if b is not None:
@@ -1229,7 +1336,9 @@ class ProductionLineController:
                 self.r3_phase = "RETURN_UP"
 
         elif self.r3_phase == "RETURN_UP":
-            if self.r3.move_toward((self.r3.pos[0], self.r3.pos[1], GRIP_LIFT_Z), 1.0, dt):
+            if self.r3.move_toward(
+                (self.r3.pos[0], self.r3.pos[1], GRIP_LIFT_Z), 1.0, dt
+            ):
                 self.r3_phase = "IDLE"
 
         if self.r3_carrying and self.r3_bottle is not None:
@@ -1295,7 +1404,9 @@ class ProductionLineController:
         if self.changeover_phase == "DRAINING":
             state_txt = f"DRAINING -> {self.pending_recipe_id}"
         elif self.changeover_phase == "CHANGEOVER":
-            state_txt = f"CHANGEOVER -> {self.pending_recipe_id} ({self.changeover_timer:.1f}s)"
+            state_txt = (
+                f"CHANGEOVER -> {self.pending_recipe_id} ({self.changeover_timer:.1f}s)"
+            )
         else:
             state_txt = t["line_state"]
         hud = (
@@ -1304,16 +1415,21 @@ class ProductionLineController:
             f"OK: {t['bottles_ok']}  Rejects: {rejects} (cap:{t['reject_no_cap']} dose:{t['reject_dose']} lbl:{t['reject_label']})\n"
             f"Batch: {t['batch_fill']}/{t['batch_size']}  Completed: {t['batch_count']}"
         )
-        color = 0xFF3333 if (t["estop"] or t["active_fault"]) else (
-            0xB86B00 if self.changeover_phase is not None else (0x181C22 if t["line_state"] == "RUN" else 0x8A5200)
+        color = (
+            0xFF3333
+            if (t["estop"] or t["active_fault"])
+            else (
+                0xB86B00
+                if self.changeover_phase is not None
+                else (0x181C22 if t["line_state"] == "RUN" else 0x8A5200)
+            )
         )
         self.sup.setLabel(0, hud, 0.02, 0.02, 0.065, color, 0.0, "Lucida Console")
         keys_hud = "[SPACE] Run/Hold  [R] Change Recipe  [E] E-STOP  [1/2/3] Fault  [C] Reset  [M] Mag  [T] Tank  [D] Defect"
-        self.sup.setLabel(1, keys_hud, 0.02, 0.94, 0.048, 0x22262E, 0.0, "Lucida Console")
+        self.sup.setLabel(
+            1, keys_hud, 0.02, 0.94, 0.048, 0x22262E, 0.0, "Lucida Console"
+        )
 
-    # ------------------------------------------------------------------
-    # Main loop
-    # ------------------------------------------------------------------
     def run(self) -> None:
         dt = self.timestep / 1000.0
         try:
@@ -1323,7 +1439,11 @@ class ProductionLineController:
                 self._poll_keyboard()
                 self._step_packml_transitions(dt)
 
-                if self.changeover_phase == "CHANGEOVER" and not self.estop_active and not self.active_fault:
+                if (
+                    self.changeover_phase == "CHANGEOVER"
+                    and not self.estop_active
+                    and not self.active_fault
+                ):
                     self.planned_s += dt
                     self.changeover_timer -= dt
                     self.r1.move_toward(self.r1.home_xyz, 0.7, dt)
@@ -1337,7 +1457,9 @@ class ProductionLineController:
                         self._apply_recipe_visuals()
                         resume = "EXECUTE" if self.resume_after_changeover else "HELD"
                         self._enter_packml_state(
-                            "UNSUSPENDING", next_state=resume, reason="changeover complete"
+                            "UNSUSPENDING",
+                            next_state=resume,
+                            reason="changeover complete",
                         )
                         print(
                             f"[CHANGEOVER] Complete -> active recipe: "
@@ -1350,7 +1472,10 @@ class ProductionLineController:
                     self._step_conveyor_and_stations(dt)
                     self._step_r2(dt)
                     self._step_r3(dt)
-                    if self.changeover_phase == "DRAINING" and not self._has_active_bottles():
+                    if (
+                        self.changeover_phase == "DRAINING"
+                        and not self._has_active_bottles()
+                    ):
                         self.changeover_phase = "CHANGEOVER"
                         self.changeover_timer = CHANGEOVER_S
                         self._enter_packml_state(
@@ -1366,11 +1491,6 @@ class ProductionLineController:
                     "SUSPENDED",
                     "HOLDING",
                     "SUSPENDING",
-                    "STOPPED",
-                    "STOPPING",
-                    "IDLE",
-                    "RESETTING",
-                    "STARTING",
                     "UNHOLDING",
                     "UNSUSPENDING",
                 ):
@@ -1423,6 +1543,8 @@ class ProductionLineController:
                 self.refill_mag()
             elif action == "REFILL_TANK":
                 self.refill_tank()
+            elif action == "RESET_COUNTERS":
+                self.reset_counters()
 
 
 if __name__ == "__main__":
