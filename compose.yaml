@@ -35,13 +35,26 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-scada}:${POSTGRES_PASSWORD:-scada_dev_pass}@postgres:5432/${POSTGRES_DB:-scada}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
     volumes:
       - ./backend/app:/app/app
     depends_on:
       postgres:
         condition: service_healthy
       mosquitto:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+        PUBLIC_WS_URL: ${PUBLIC_WS_URL:-ws://localhost:8000/ws}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
         condition: service_started
 
 volumes:
