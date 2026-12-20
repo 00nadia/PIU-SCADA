@@ -271,6 +271,21 @@
 			</div>
 		</div>
 
+		<div class="space-y-2 p-5 font-mono">
+			<div class="text-xs text-[#4f5761]">Liczniki produkcji</div>
+			<button
+				type="button"
+				disabled={scada.controlsOffline}
+				onclick={() => scada.resetCounters()}
+				class="w-full cursor-pointer border border-[#5f6873] bg-[#edf0f2] py-2.5 text-xs font-bold text-[#1c2126] hover:bg-[#c5cbd2] disabled:cursor-not-allowed disabled:opacity-40"
+			>
+				RESET LICZNIKÓW (RESET_COUNTERS)
+			</button>
+			<p class="text-[11px] leading-snug text-[#4f5761]">
+				Zeruje liczniki partii, butelek OK i odrzutów w kontrolerze; nie kasuje historii w PostgreSQL.
+			</p>
+		</div>
+
 		{#if scada.viewMode === 'DIAGNOSTICS'}
 			<div class="space-y-3 bg-[#cfd4da] p-5">
 				<div class="font-mono text-xs text-[#4f5761]">Symulacja awarii (INJECT_FAULT)</div>

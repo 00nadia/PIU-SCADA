@@ -3,6 +3,7 @@
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
   import ControlDrawer from "#lib/components/ControlDrawer.svelte";
+  import Toast from "#lib/components/Toast.svelte";
   import { scada } from "#lib/scada.svelte.js";
 
   let { children } = $props();
@@ -226,4 +227,5 @@
   </div>
 
   <ControlDrawer />
+  <Toast />
 </div>

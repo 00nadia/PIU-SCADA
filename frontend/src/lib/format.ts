@@ -56,6 +56,16 @@ export function robotVisual(state: RobotState | undefined): {
 				dashed: false,
 				opacity: 1
 			};
+		case 'STOPPED':
+			return {
+				symbol: '■',
+				label: 'STOPPED',
+				stroke: '#92400e',
+				fill: '#fef3c7',
+				text: '#78350f',
+				dashed: false,
+				opacity: 1
+			};
 		case 'BYPASS':
 			return {
 				symbol: '⊘',

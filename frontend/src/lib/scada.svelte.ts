@@ -13,6 +13,12 @@ import type {
 
 const HISTORY_LIMIT = 80;
 
+export interface ToastMessage {
+	id: number;
+	tone: 'info' | 'warn' | 'error';
+	text: string;
+}
+
 const PACKML_TRANSITION_STATES = new Set([
 	'STARTING',
 	'HOLDING',
@@ -40,6 +46,7 @@ class ScadaStore {
 	viewMode = $state<ViewMode>('OPERATOR');
 	drawerOpen = $state(false);
 	errorBanner = $state<string | null>(null);
+	toast = $state<ToastMessage | null>(null);
 
 	telemetry = $state<TelemetryData | null>(null);
 	history = $state<TelemetryData[]>([]);
@@ -48,6 +55,9 @@ class ScadaStore {
 
 	private socket: WebSocket | null = null;
 	private nextLogId = 1;
+	private nextToastId = 1;
+	private toastTimer: ReturnType<typeof setTimeout> | null = null;
+	private pendingRecipeId: RecipeId | null = null;
 
 	unackedAlarms = $derived(this.alarms.filter((a) => !a.acknowledged));
 	criticalBannerAlarm = $derived(
@@ -65,6 +75,10 @@ class ScadaStore {
 	packmlState = $derived(this.telemetry?.packml_state ?? null);
 	isTransitioning = $derived(
 		Boolean(this.packmlState && PACKML_TRANSITION_STATES.has(this.packmlState))
+	);
+	isChangeover = $derived(
+		this.telemetry?.packml_substate === 'DRAINING' ||
+			this.telemetry?.packml_substate === 'CHANGEOVER'
 	);
 	startBlocked = $derived(
 		this.controlsOffline ||
@@ -112,13 +126,13 @@ class ScadaStore {
 					['ABORTING', 'ABORTED', 'CLEARING', 'STOPPING'].includes(this.packmlState)
 			)
 	);
-	magLow = $derived(
-		Boolean(
-			this.telemetry &&
-				(this.telemetry.mag_bottles <= THRESHOLDS.magWarn ||
-					this.telemetry.mag_caps <= THRESHOLDS.magWarn)
-		)
+	bottleMagLow = $derived(
+		Boolean(this.telemetry && this.telemetry.mag_bottles <= THRESHOLDS.magWarn)
 	);
+	capMagLow = $derived(
+		Boolean(this.telemetry && this.telemetry.mag_caps <= THRESHOLDS.magWarn)
+	);
+	magLow = $derived(this.bottleMagLow || this.capMagLow);
 	tankLow = $derived(
 		Boolean(this.telemetry && this.telemetry.tank_level_pct <= THRESHOLDS.tankWarn)
 	);
@@ -175,6 +189,23 @@ class ScadaStore {
 		return { label: '■ IDLE', color: 'text-[#dfe3e7]' };
 	});
 
+	showToast(text: string, tone: ToastMessage['tone'] = 'info', durationMs = 4500) {
+		if (this.toastTimer) clearTimeout(this.toastTimer);
+		const id = this.nextToastId++;
+		this.toast = { id, tone, text };
+		this.toastTimer = setTimeout(() => {
+			if (this.toast?.id === id) {
+				this.toast = null;
+			}
+		}, durationMs);
+	}
+
+	dismissToast() {
+		if (this.toastTimer) clearTimeout(this.toastTimer);
+		this.toastTimer = null;
+		this.toast = null;
+	}
+
 	private addLog(source: CommandLogEntry['source'], text: string) {
 		const entry: CommandLogEntry = {
 			id: this.nextLogId++,
@@ -186,8 +217,20 @@ class ScadaStore {
 	}
 
 	private pushTelemetry(sample: TelemetryData) {
+		const prevRecipe = this.telemetry?.recipe_id;
 		this.telemetry = sample;
 		this.history = [...this.history, sample].slice(-HISTORY_LIMIT);
+
+		if (this.pendingRecipeId && sample.recipe_id === this.pendingRecipeId) {
+			this.showToast(`Receptura zmieniona na ${sample.recipe_id}.`, 'info', 3500);
+			this.pendingRecipeId = null;
+		} else if (
+			this.pendingRecipeId &&
+			prevRecipe !== sample.recipe_id &&
+			sample.packml_substate === 'CHANGEOVER'
+		) {
+			this.showToast(`Trwa przezbrojenie (CHANGEOVER) → ${this.pendingRecipeId}…`, 'warn', 6000);
+		}
 	}
 
 	upsertAlarm(incoming: AlarmItem) {
@@ -255,6 +298,7 @@ class ScadaStore {
 						this.addLog('SYSTEM', `Linia: ${msg.online ? 'ONLINE' : 'OFFLINE'}`);
 					} else if (msg.type === 'error') {
 						this.errorBanner = msg.message;
+						this.showToast(msg.message, 'error', 5000);
 						this.addLog('BŁĄD', msg.message);
 					} else if (msg.type === 'plan') {
 						this.addLog(
@@ -287,6 +331,7 @@ class ScadaStore {
 		return () => {
 			disposed = true;
 			if (reconnectTimer) clearTimeout(reconnectTimer);
+			this.dismissToast();
 			this.socket?.close();
 			this.socket = null;
 			this.wsConnected = false;
@@ -309,6 +354,7 @@ class ScadaStore {
 
 		if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
 			this.errorBanner = 'Brak połączenia WebSocket z backendem.';
+			this.showToast('Brak WS — komenda nie wysłana.', 'error', 4500);
 			this.addLog('BŁĄD', `Brak WS — ${summary}`);
 			return;
 		}
@@ -321,10 +367,35 @@ class ScadaStore {
 		if (this.recipeBlocked) {
 			const msg = `Zmiana receptury na ${recipeId} zablokowana (stan ${this.packmlState ?? this.telemetry?.line_state ?? 'OFFLINE'} lub aktywna awaria/E-STOP).`;
 			this.errorBanner = msg;
+			this.showToast(msg, 'error', 5000);
 			this.addLog('BŁĄD', msg);
 			return;
 		}
+
+		this.pendingRecipeId = recipeId;
 		this.sendCommand({ action: 'SET_RECIPE', recipe_id: recipeId }, 'UI');
+		this.showToast(
+			`Wysłano SET_RECIPE ${recipeId} — Webots opróżni linię i wykona przezbrojenie.`,
+			'warn',
+			6000
+		);
+	}
+
+	resetCounters() {
+		if (this.controlsOffline) {
+			const msg = 'Reset liczników zablokowany — brak połączenia z linią lub backendem.';
+			this.errorBanner = msg;
+			this.showToast(msg, 'error', 4500);
+			this.addLog('BŁĄD', `Brak WS — RESET_COUNTERS`);
+			return;
+		}
+
+		this.sendCommand({ action: 'RESET_COUNTERS' }, 'UI');
+		this.showToast(
+			'Wysłano RESET_COUNTERS — wyzerowano liczniki linii; historia w PostgreSQL pozostaje bez zmian.',
+			'info',
+			5500
+		);
 	}
 
 	injectFault(target: FaultCode) {
