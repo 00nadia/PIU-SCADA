@@ -77,6 +77,39 @@ LABEL_TIME_S = 0.65
 QC_SCAN_S = 0.30
 CHANGEOVER_S = 5.0
 
+# PackML transition dwell times (s) so states are observable in telemetry/UI
+TRANSITION_TIMERS = {
+    "STARTING": 1.0,
+    "HOLDING": 0.6,
+    "UNHOLDING": 0.6,
+    "SUSPENDING": 0.6,
+    "UNSUSPENDING": 0.6,
+    "STOPPING": 0.6,
+    "ABORTING": 0.4,
+    "CLEARING": 0.6,
+    "RESETTING": 0.8,
+}
+
+PACKML_STATE_CODES = {
+    "UNDEFINED": 0,
+    "OFF": 1,
+    "STOPPED": 2,
+    "STARTING": 3,
+    "IDLE": 4,
+    "SUSPENDED": 5,
+    "EXECUTE": 6,
+    "STOPPING": 7,
+    "ABORTING": 8,
+    "ABORTED": 9,
+    "HOLDING": 10,
+    "HELD": 11,
+    "UNHOLDING": 12,
+    "SUSPENDING": 13,
+    "UNSUSPENDING": 14,
+    "RESETTING": 15,
+    "CLEARING": 16,
+}
+
 PARK_Z = -5.0
 
 # ---------------------------------------------------------------------------
@@ -422,12 +455,20 @@ class ProductionLineController:
         for b in self.pool:
             b.park()
 
-        # SCADA-compatible state
+        # SCADA & PackML state
+        self.packml_state = "EXECUTE"
         self.line_state = "RUN"
         self.mode = "AUTO"
         self.estop_active = False
         self.active_fault: Optional[str] = None
         self.recipe_id = "STD"
+
+        self._transition_timer = 0.0
+        self._post_transition_state: Optional[str] = None
+        self._pending_reset = False
+        self.packml_timers_s: dict[str, float] = {
+            k: 0.0 for k in PACKML_STATE_CODES if k != "UNDEFINED"
+        }
 
         self.mag_bottles = CAROUSEL_MAX_BOTTLES
         self.mag_caps = CAROUSEL_MAX_CAPS
@@ -487,6 +528,7 @@ class ProductionLineController:
         self._apply_recipe_visuals()
         self._update_lights()
         self._update_hud(force=True)
+        self._sync_legacy_line_state()
         print("[PIU-SCADA] L-shaped Webots standalone controller ready.")
         print(
             "[KEYS] SPACE=Run/Hold | R=Change Recipe (drain + 5s) | E=E-STOP | "
@@ -494,21 +536,136 @@ class ProductionLineController:
         )
 
     # ------------------------------------------------------------------
+    # PackML state helpers
+    # ------------------------------------------------------------------
+    def _sync_legacy_line_state(self) -> None:
+        mapping = {
+            "EXECUTE": "RUN",
+            "STARTING": "RUN",
+            "UNHOLDING": "RUN",
+            "UNSUSPENDING": "RUN",
+            "HOLDING": "HOLD",
+            "HELD": "HOLD",
+            "SUSPENDING": "HOLD",
+            "SUSPENDED": "HOLD",
+            "STOPPING": "HOLD",
+            "STOPPED": "IDLE",
+            "IDLE": "IDLE",
+            "RESETTING": "IDLE",
+            "CLEARING": "IDLE",
+            "ABORTING": "FAULT",
+            "ABORTED": "FAULT",
+            "OFF": "IDLE",
+        }
+        self.line_state = mapping.get(self.packml_state, "IDLE")
+
+    def _enter_packml_state(
+        self, state: str, next_state: Optional[str] = None, reason: str = ""
+    ) -> None:
+        if self.packml_state == state and next_state is None:
+            return
+        prev = self.packml_state
+        self.packml_state = state
+        self._post_transition_state = next_state
+        self._transition_timer = TRANSITION_TIMERS.get(state, 0.0)
+        self._sync_legacy_line_state()
+        suffix = f" ({reason})" if reason else ""
+        if prev != state:
+            print(f"[PACKML] {prev} -> {state}{suffix}")
+
+    def _enter_aborting(self, reason: str) -> None:
+        if self.packml_state in ("ABORTING", "ABORTED"):
+            self._sync_legacy_line_state()
+            return
+        self._pending_reset = False
+        self.changeover_phase = None
+        self.pending_recipe_id = None
+        self._enter_packml_state("ABORTING", next_state="ABORTED", reason=reason)
+
+    def _step_packml_transitions(self, dt: float) -> None:
+        self.packml_timers_s[self.packml_state] = (
+            self.packml_timers_s.get(self.packml_state, 0.0) + dt
+        )
+
+        if self.estop_active or self.active_fault is not None:
+            if self.packml_state not in ("ABORTING", "ABORTED"):
+                self._enter_aborting(
+                    "ESTOP" if self.estop_active else str(self.active_fault)
+                )
+            elif self.packml_state == "ABORTING":
+                self._transition_timer -= dt
+                if self._transition_timer <= 0.0:
+                    self._enter_packml_state("ABORTED")
+            return
+
+        if self._post_transition_state is not None:
+            self._transition_timer -= dt
+            if self._transition_timer <= 0.0:
+                target = self._post_transition_state
+                self._post_transition_state = None
+                self._enter_packml_state(target)
+                if target == "STARTING" and self._pending_reset:
+                    self._pending_reset = False
+                    self._enter_packml_state("EXECUTE", reason="reset+start complete")
+
+        if self.changeover_phase == "CHANGEOVER":
+            if self.packml_state not in ("SUSPENDING", "SUSPENDED"):
+                self._enter_packml_state("SUSPENDED", reason="changeover pause")
+        elif self.changeover_phase == "DRAINING":
+            if self.packml_state not in ("SUSPENDING", "EXECUTE"):
+                self._enter_packml_state("EXECUTE", reason="draining")
+
+    # ------------------------------------------------------------------
     # Commands (ready to be connected to MQTT later)
     # ------------------------------------------------------------------
     def start(self) -> None:
         if self.estop_active or self.active_fault:
+            print("[CMD] START blocked — active fault/ESTOP")
             return
         if self.changeover_phase == "CHANGEOVER":
             self.resume_after_changeover = True
+            print("[CMD] START queued — will resume after changeover")
             return
-        self.line_state = "RUN"
-        print("[CMD] START -> RUN")
+        if self.packml_state in ("IDLE", "STOPPED"):
+            self._enter_packml_state("RESETTING", next_state="STARTING", reason="CMD START")
+            self._pending_reset = True
+        elif self.packml_state == "HELD":
+            self._enter_packml_state("UNHOLDING", next_state="EXECUTE", reason="CMD START")
+        elif self.packml_state == "SUSPENDED":
+            self._enter_packml_state("UNSUSPENDING", next_state="EXECUTE", reason="CMD START")
+        print(f"[CMD] START -> {self.packml_state}")
 
     def stop(self) -> None:
-        if self.line_state == "RUN":
-            self.line_state = "HOLD"
-            print("[CMD] STOP -> HOLD")
+        if self.estop_active or self.active_fault:
+            return
+        if self.packml_state == "EXECUTE":
+            self._enter_packml_state("HOLDING", next_state="HELD", reason="CMD STOP")
+            print("[CMD] STOP -> HOLDING/HELD")
+
+    def trigger_estop(self) -> None:
+        self.estop_active = True
+        self._enter_aborting("ESTOP ACTIVE")
+        print("[CMD] ESTOP ACTIVE")
+
+    def reset_estop(self) -> None:
+        if self.estop_active:
+            self.estop_active = False
+            print("[CMD] RESET_ESTOP")
+            if self.active_fault is None and self.packml_state == "ABORTED":
+                self._enter_packml_state("CLEARING", next_state="STOPPED", reason="ESTOP cleared")
+
+    def inject_fault(self, fault_code: str) -> None:
+        if fault_code in ("FAULT_R1", "FAULT_R2", "FAULT_R3", "JAM_CONV"):
+            self.active_fault = fault_code
+            self._enter_aborting(fault_code)
+            print(f"[CMD] INJECT_FAULT -> {fault_code}")
+
+    def reset_fault(self) -> None:
+        if self.active_fault:
+            print(f"[CMD] RESET_FAULT ({self.active_fault})")
+            self.active_fault = None
+            if not self.estop_active and self.packml_state == "ABORTED":
+                self._enter_packml_state("CLEARING", next_state="STOPPED", reason="fault cleared")
 
     def _has_active_bottles(self) -> bool:
         if self.r1_phase != "IDLE" or self.r2_phase != "IDLE" or self.r3_phase != "IDLE":
@@ -530,18 +687,26 @@ class ProductionLineController:
             if self.changeover_phase == "DRAINING":
                 self.pending_recipe_id = None
                 self.changeover_phase = None
-                self.line_state = "RUN" if self.resume_after_changeover else "HOLD"
+                self._enter_packml_state(
+                    "EXECUTE" if self.resume_after_changeover else "HELD",
+                    reason="changeover cancelled",
+                )
                 print(f"[CHANGEOVER] Cancelled — staying on {self.recipe_id}")
                 return True
             return False
 
         if self.changeover_phase is None:
-            self.resume_after_changeover = (self.line_state == "RUN")
+            self.resume_after_changeover = self.packml_state in (
+                "EXECUTE",
+                "STARTING",
+                "UNHOLDING",
+                "UNSUSPENDING",
+            )
         self.pending_recipe_id = recipe_id
 
         if self._has_active_bottles():
             self.changeover_phase = "DRAINING"
-            self.line_state = "RUN"
+            self._enter_packml_state("EXECUTE", reason="draining for changeover")
             print(
                 f"[CHANGEOVER] Draining line for recipe switch: "
                 f"{self.recipe_id} -> {recipe_id}"
@@ -549,37 +714,15 @@ class ProductionLineController:
         else:
             self.changeover_phase = "CHANGEOVER"
             self.changeover_timer = CHANGEOVER_S
-            self.line_state = "HOLD"
+            self._enter_packml_state(
+                "SUSPENDING", next_state="SUSPENDED", reason="changeover start"
+            )
             self._dispatch_batch(partial=True)
             print(
                 f"[CHANGEOVER] Line empty — {CHANGEOVER_S:.1f}s changeover: "
                 f"{self.recipe_id} -> {recipe_id}"
             )
         return True
-
-    def trigger_estop(self) -> None:
-        self.estop_active = True
-        self.line_state = "FAULT"
-        print("[CMD] ESTOP ACTIVE")
-
-    def reset_estop(self) -> None:
-        if self.estop_active:
-            self.estop_active = False
-            self.line_state = "FAULT" if self.active_fault else "HOLD"
-            print("[CMD] RESET_ESTOP")
-
-    def inject_fault(self, fault_code: str) -> None:
-        if fault_code in ("FAULT_R1", "FAULT_R2", "FAULT_R3"):
-            self.active_fault = fault_code
-            self.line_state = "FAULT"
-            print(f"[CMD] INJECT_FAULT -> {fault_code}")
-
-    def reset_fault(self) -> None:
-        if self.active_fault:
-            print(f"[CMD] RESET_FAULT ({self.active_fault})")
-            self.active_fault = None
-            if not self.estop_active:
-                self.line_state = "HOLD"
 
     def refill_mag(self) -> None:
         self.mag_bottles = CAROUSEL_MAX_BOTTLES
@@ -617,6 +760,10 @@ class ProductionLineController:
             "reject_label": self.reject_label,
             "planned_s": round(self.planned_s, 1),
             "runtime_s": round(self.runtime_s, 1),
+            "packml_state": self.packml_state,
+            "packml_state_code": PACKML_STATE_CODES.get(self.packml_state, 0),
+            "packml_substate": self.changeover_phase or "NORMAL",
+            "packml_timers_s": {k: round(v, 1) for k, v in self.packml_timers_s.items() if v > 0.0},
         }
 
     # ------------------------------------------------------------------
@@ -666,7 +813,7 @@ class ProductionLineController:
             self.tank_liquid_mat.getField("baseColor").setSFColor(list(liq_col))
 
     def _update_carousels_visuals(self, dt: float) -> None:
-        if self.line_state == "RUN" and self.changeover_phase != "CHANGEOVER":
+        if self.packml_state == "EXECUTE" and self.changeover_phase != "CHANGEOVER":
             self.carousel_angle += 0.55 * dt
             self.carousel_disc.getField("rotation").setSFRotation(
                 [0.0, 0.0, 1.0, self.carousel_angle]
@@ -696,10 +843,10 @@ class ProductionLineController:
         lvl = clamp(self.tank_level_pct / 100.0, 0.02, 1.0)
         self.tank_liquid.getField("scale").setSFVec3f([1.0, 1.0, lvl])
 
-        dosing_now = self.dose_bottle is not None and self.line_state == "RUN"
+        dosing_now = self.dose_bottle is not None and self.packml_state == "EXECUTE"
         self.dose_lamp_mat.getField("emissiveIntensity").setSFFloat(1.8 if dosing_now else 0.12)
 
-        labeling_now = self.label_bottle is not None and self.line_state == "RUN"
+        labeling_now = self.label_bottle is not None and self.packml_state == "EXECUTE"
         self.labeler_lamp_mat.getField("emissiveIntensity").setSFFloat(1.8 if labeling_now else 0.12)
         if labeling_now:
             self.reel_angle += 3.2 * dt
@@ -733,26 +880,24 @@ class ProductionLineController:
                 mat.getField("emissiveIntensity").setSFFloat(intensity)
 
     def _update_lights(self) -> None:
-        is_fault = self.estop_active or self.active_fault is not None
+        is_fault = self.packml_state in ("ABORTING", "ABORTED")
+        is_run = self.packml_state == "EXECUTE" and self.changeover_phase != "CHANGEOVER"
         self.tower_green.getField("emissiveIntensity").setSFFloat(
-            1.6 if self.line_state == "RUN" and self.changeover_phase != "CHANGEOVER" else 0.08
-        )
+            1.6 if is_run else 0.08
+            )
         self.tower_amber.getField("emissiveIntensity").setSFFloat(
-            1.6
-            if (self.line_state in ("IDLE", "HOLD") or self.changeover_phase is not None)
-            and not is_fault
-            else 0.08
+            1.6 if (not is_run and not is_fault) else 0.08
         )
         self.tower_red.getField("emissiveIntensity").setSFFloat(
             1.8 if is_fault else 0.08
-        )
+            )
 
         def beacon_for(fault_name: str, bypass: bool = False) -> tuple[float, float, float]:
             if self.estop_active or self.active_fault == fault_name:
                 return COL_RED
             if bypass:
                 return COL_CYAN
-            if self.line_state == "RUN":
+            if self.packml_state == "EXECUTE":
                 return COL_GREEN
             return COL_AMBER
 
@@ -1176,6 +1321,7 @@ class ProductionLineController:
                 self.sim_time += dt
                 self._drain_mqtt_commands()
                 self._poll_keyboard()
+                self._step_packml_transitions(dt)
 
                 if self.changeover_phase == "CHANGEOVER" and not self.estop_active and not self.active_fault:
                     self.planned_s += dt
@@ -1189,12 +1335,15 @@ class ProductionLineController:
                         self.changeover_phase = None
                         self.changeover_timer = 0.0
                         self._apply_recipe_visuals()
-                        self.line_state = "RUN" if self.resume_after_changeover else "HOLD"
+                        resume = "EXECUTE" if self.resume_after_changeover else "HELD"
+                        self._enter_packml_state(
+                            "UNSUSPENDING", next_state=resume, reason="changeover complete"
+                        )
                         print(
                             f"[CHANGEOVER] Complete -> active recipe: "
                             f"{self.recipe_id} ({RECIPES[self.recipe_id]['label']})"
                         )
-                elif self.line_state == "RUN":
+                elif self.packml_state == "EXECUTE":
                     self.planned_s += dt
                     self.runtime_s += dt
                     self._step_r1(dt)
@@ -1204,13 +1353,27 @@ class ProductionLineController:
                     if self.changeover_phase == "DRAINING" and not self._has_active_bottles():
                         self.changeover_phase = "CHANGEOVER"
                         self.changeover_timer = CHANGEOVER_S
-                        self.line_state = "HOLD"
+                        self._enter_packml_state(
+                            "SUSPENDING", next_state="SUSPENDED", reason="line drained"
+                        )
                         self._dispatch_batch(partial=True)
                         print(
                             f"[CHANGEOVER] Line drained — {CHANGEOVER_S:.1f}s changeover: "
                             f"{self.recipe_id} -> {self.pending_recipe_id}"
                         )
-                elif self.line_state == "HOLD":
+                elif self.packml_state in (
+                    "HELD",
+                    "SUSPENDED",
+                    "HOLDING",
+                    "SUSPENDING",
+                    "STOPPED",
+                    "STOPPING",
+                    "IDLE",
+                    "RESETTING",
+                    "STARTING",
+                    "UNHOLDING",
+                    "UNSUSPENDING",
+                ):
                     self.planned_s += dt
 
                 self._update_carousels_visuals(dt)
@@ -1253,9 +1416,7 @@ class ProductionLineController:
                 if target in ("FAULT_R1", "FAULT_R2", "FAULT_R3"):
                     self.inject_fault(target)
                 elif target == "JAM_CONV":
-                    self.active_fault = "JAM_CONV"
-                    self.line_state = "FAULT"
-                    print("[CMD] INJECT_FAULT -> JAM_CONV")
+                    self.inject_fault("JAM_CONV")
             elif action == "RESET_FAULT":
                 self.reset_fault()
             elif action == "REFILL_MAG":
