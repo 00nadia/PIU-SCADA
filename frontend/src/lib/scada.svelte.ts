@@ -101,6 +101,31 @@ class ScadaStore {
 				this.telemetry?.line_state !== 'HOLD' &&
 				this.telemetry?.line_state !== 'RUN')
 	);
+	planActive = $derived(Boolean(this.telemetry?.plan_active));
+	isDraining = $derived(this.telemetry?.packml_substate === 'DRAINING');
+	drainBlocked = $derived(
+		this.controlsOffline ||
+			Boolean(this.telemetry?.estop) ||
+			Boolean(this.telemetry?.active_fault) ||
+			this.isTransitioning ||
+			this.isDraining
+	);
+	planTarget = $derived(this.telemetry?.plan_target_bottles ?? null);
+	planProduced = $derived(this.telemetry?.plan_produced_total ?? 0);
+	planCompleted = $derived(Boolean(this.telemetry?.plan_completed));
+	planProgressPct = $derived.by(() => {
+		if (!this.planTarget || this.planTarget <= 0) return 0;
+		return Math.max(0, Math.min(100, (this.planProduced / this.planTarget) * 100));
+	});
+	planBlocked = $derived(
+		this.controlsOffline ||
+			Boolean(this.telemetry?.estop) ||
+			Boolean(this.telemetry?.active_fault) ||
+			Boolean(
+				this.packmlState &&
+					['ABORTING', 'ABORTED', 'CLEARING', 'STOPPING'].includes(this.packmlState)
+			)
+	);
 	bottleMagLow = $derived(
 		Boolean(this.telemetry && this.telemetry.mag_bottles <= THRESHOLDS.magWarn)
 	);
@@ -275,6 +300,13 @@ class ScadaStore {
 						this.errorBanner = msg.message;
 						this.showToast(msg.message, 'error', 5000);
 						this.addLog('BŁĄD', msg.message);
+					} else if (msg.type === 'plan') {
+						this.addLog(
+							'SYSTEM',
+							msg.data
+								? `Plan: ${msg.data.produced_total ?? 0}/${msg.data.target_bottles} (${msg.data.recipe_id ?? 'STD'})`
+								: 'Plan wyczyszczony'
+						);
 					}
 				} catch {
 					// niepoprawny JSON
@@ -313,6 +345,12 @@ class ScadaStore {
 		if (cmd.action === 'SET_MODE') summary = `SET_MODE ${cmd.mode}`;
 		if (cmd.action === 'SET_RECIPE') summary = `SET_RECIPE ${cmd.recipe_id}`;
 		if (cmd.action === 'INJECT_FAULT') summary = `INJECT_FAULT ${cmd.target}`;
+
+		if (cmd.action === 'SET_PLAN') {
+			summary = `SET_PLAN ${cmd.target_bottles} szt.${cmd.recipe_id ? ` (${cmd.recipe_id})` : ''}`;
+		}
+		if (cmd.action === 'CLEAR_PLAN') summary = 'CLEAR_PLAN';
+		if (cmd.action === 'DRAIN_LINE') summary = 'DRAIN_LINE';
 
 		if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
 			this.errorBanner = 'Brak połączenia WebSocket z backendem.';
@@ -362,6 +400,28 @@ class ScadaStore {
 
 	injectFault(target: FaultCode) {
 		this.sendCommand({ action: 'INJECT_FAULT', target }, 'UI');
+	}
+
+	setPlan(targetBottles: number, recipeId?: RecipeId) {
+		const target = Math.floor(targetBottles);
+		if (!Number.isFinite(target) || target <= 0) {
+			this.errorBanner = 'Docelowa liczba sztuk musi być większa od 0.';
+			return;
+		}
+		if (this.planBlocked) {
+			const msg = `Ustawienie planu zablokowane (stan ${this.packmlState ?? this.telemetry?.line_state ?? 'OFFLINE'}).`;
+			this.errorBanner = msg;
+			this.addLog('BŁĄD', msg);
+			return;
+		}
+		const cmd: RobotCommand = recipeId
+			? { action: 'SET_PLAN', target_bottles: target, recipe_id: recipeId }
+			: { action: 'SET_PLAN', target_bottles: target };
+		this.sendCommand(cmd, 'UI');
+	}
+
+	clearPlan() {
+		this.sendCommand({ action: 'CLEAR_PLAN' }, 'UI');
 	}
 
 	async acknowledgeAlarm(id: number): Promise<AlarmItem | null> {
