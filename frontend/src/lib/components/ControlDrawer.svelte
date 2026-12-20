@@ -23,6 +23,14 @@
 		<div>
 			<h2 class="font-mono text-lg">Sterowanie</h2>
 			<p class="font-mono text-xs {scada.statusText.color}">{scada.statusText.label}</p>
+			{#if scada.viewMode === 'DIAGNOSTICS' && scada.packmlState}
+				<p class="mt-0.5 font-mono text-[11px] text-[#adb5bd]">
+					PackML: {scada.packmlState}
+					{#if scada.telemetry?.packml_substate && scada.telemetry.packml_substate !== 'NORMAL'}
+						· {scada.telemetry.packml_substate}
+					{/if}
+				</p>
+			{/if}
 		</div>
 		<button
 			type="button"
@@ -47,7 +55,7 @@
 				</button>
 				<button
 					type="button"
-					disabled={scada.controlsOffline}
+					disabled={scada.stopBlocked}
 					onclick={() => scada.sendCommand({ action: 'STOP' })}
 					class="cursor-pointer border border-[#5f6873] bg-[#edf0f2] py-3 font-mono text-sm text-[#1c2126] hover:bg-[#c5cbd2] active:bg-[#b5bcc4] disabled:cursor-not-allowed disabled:opacity-40"
 				>
@@ -90,7 +98,7 @@
 			<div class="flex items-center justify-between font-mono text-xs text-[#4f5761]">
 				<span>Receptura</span>
 				{#if scada.recipeBlocked}
-					<span>blokada ({scada.telemetry?.line_state ?? 'OFFLINE'})</span>
+					<span>blokada ({scada.packmlState ?? scada.telemetry?.line_state ?? 'OFFLINE'})</span>
 				{/if}
 			</div>
 			<div class="grid grid-cols-2 gap-2">

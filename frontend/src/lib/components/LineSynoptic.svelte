@@ -17,7 +17,20 @@
 		<h2 class="text-xs text-[#4f5761]">
 			Schemat synoptyczny (L2) — kliknij urządzenie, aby otworzyć szczegóły
 		</h2>
-		<span class="text-xs text-[#1c2126]">{scada.currentRecipeMeta.label}</span>
+		<div class="flex items-center gap-3 text-xs">
+			{#if scada.viewMode === 'DIAGNOSTICS' && scada.packmlState}
+				<span class="border border-[#76808a] bg-[#e4e8ec] px-1.5 py-0.5 text-[#1c2126]">
+					PackML: {scada.packmlState}
+					{#if scada.telemetry?.packml_state_code !== undefined}
+						({scada.telemetry.packml_state_code})
+					{/if}
+					{#if scada.telemetry?.packml_substate && scada.telemetry.packml_substate !== 'NORMAL'}
+						· {scada.telemetry.packml_substate}
+					{/if}
+				</span>
+			{/if}
+			<span class="text-[#1c2126]">{scada.currentRecipeMeta.label}</span>
+		</div>
 	</div>
 
 	<div class="border border-[#9aa3ad] bg-[#cdd2d8] p-2">
