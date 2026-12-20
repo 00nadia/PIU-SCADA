@@ -105,6 +105,7 @@ class RuntimeState:
     mag_low_active: bool = False
     tank_low_active: bool = False
     reject_streak: int = 0
+    active_plan: dict[str, Any] | None = None
 
 
 state = RuntimeState()
@@ -115,6 +116,7 @@ class CommandPayload(BaseModel):
     mode: str | None = None
     recipe_id: str | None = None
     target: str | None = None
+    target_bottles: int | None = None
 
 
 async def broadcast_ws(message: dict[str, Any]) -> None:
@@ -271,6 +273,14 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
         "planned_s": round(planned_s, 2),
         "runtime_s": round(runtime_s, 2),
         **kpis,
+        "plan_active": bool(raw.get("plan_active", False)),
+        "plan_target_bottles": (
+            int(raw["plan_target_bottles"])
+            if raw.get("plan_target_bottles") is not None
+            else None
+        ),
+        "plan_produced_total": max(0, int(raw.get("plan_produced_total", 0))),
+        "plan_completed": bool(raw.get("plan_completed", False)),
         "ts": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -356,6 +366,22 @@ async def handle_telemetry_message(payload_text: str) -> None:
     prev = state.latest_telemetry
     state.latest_telemetry = sample
 
+    if sample["plan_active"] and sample["plan_target_bottles"] is not None:
+        state.active_plan = {
+            "active": True,
+            "target_bottles": sample["plan_target_bottles"],
+            "produced_total": sample["plan_produced_total"],
+            "recipe_id": sample["recipe_id"],
+            "completed": sample["plan_completed"],
+        }
+    elif sample["plan_completed"] and state.active_plan is not None:
+        state.active_plan = {
+            **state.active_plan,
+            "active": False,
+            "produced_total": sample["plan_produced_total"],
+            "completed": True,
+        }
+
     now_mono = time.monotonic()
     state_changed = prev is None or any(
         prev[k] != sample[k]
@@ -368,6 +394,9 @@ async def handle_telemetry_message(payload_text: str) -> None:
             "active_fault",
             "bottles_total",
             "batch_count",
+            "plan_active",
+            "plan_produced_total",
+            "plan_completed",
         )
     )
     if state_changed or (now_mono - state.last_db_save_mono >= DB_SAVE_INTERVAL_S):
@@ -463,6 +492,36 @@ def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
         if target not in ALLOWED_FAULTS:
             return None, f"Nieprawidłowy cel awarii: {target} (dozwolone: {', '.join(sorted(ALLOWED_FAULTS))})."
         return {"action": "INJECT_FAULT", "target": target}, None
+
+    if action == "SET_PLAN":
+        raw_target = raw.get("target_bottles")
+        try:
+            target_bottles = int(raw_target)
+        except (TypeError, ValueError):
+            return None, "Nieprawidłowy target_bottles (wymagana liczba całkowita > 0)."
+        if target_bottles <= 0:
+            return None, "target_bottles musi być większe od 0."
+
+        recipe_id: str | None = None
+        if raw.get("recipe_id") is not None:
+            recipe_id = str(raw["recipe_id"]).upper().strip()
+            if recipe_id not in ALLOWED_RECIPES:
+                return None, f"Nieprawidłowa receptura: {recipe_id} (dozwolone: STD, MINI)."
+
+        if state.latest_telemetry is not None:
+            if state.latest_telemetry["estop"]:
+                return None, "Nie można ustawić planu podczas aktywnego E-STOP."
+            packml_state = state.latest_telemetry.get("packml_state")
+            if packml_state in {"ABORTING", "ABORTED", "CLEARING", "STOPPING"}:
+                return None, f"Ustawienie planu zablokowane w stanie {packml_state}."
+
+        cmd: dict[str, Any] = {"action": "SET_PLAN", "target_bottles": target_bottles}
+        if recipe_id is not None:
+            cmd["recipe_id"] = recipe_id
+        return cmd, None
+
+    if action == "CLEAR_PLAN":
+        return {"action": "CLEAR_PLAN"}, None
 
     return None, f"Nieznana akcja komendy: {action}"
 
@@ -612,6 +671,52 @@ async def post_command(payload: CommandPayload) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail=pub_err)
     return {"sent": True, "command": cmd}
 
+@app.get("/api/plan")
+async def get_plan() -> dict[str, Any]:
+    return {
+        "plan": state.active_plan,
+        "telemetry_plan": (
+            {
+                "plan_active": state.latest_telemetry.get("plan_active"),
+                "plan_target_bottles": state.latest_telemetry.get("plan_target_bottles"),
+                "plan_produced_total": state.latest_telemetry.get("plan_produced_total"),
+                "plan_completed": state.latest_telemetry.get("plan_completed"),
+            }
+            if state.latest_telemetry
+            else None
+        ),
+    }
+
+
+@app.post("/api/plan")
+async def set_plan(payload: dict[str, Any]) -> dict[str, Any]:
+    cmd, err = validate_command({"action": "SET_PLAN", **payload})
+    if err or cmd is None:
+        raise HTTPException(status_code=409, detail=err or "Nieprawidłowy plan.")
+    pub_err = await publish_command(cmd)
+    if pub_err:
+        raise HTTPException(status_code=503, detail=pub_err)
+    state.active_plan = {
+        "active": True,
+        "target_bottles": cmd["target_bottles"],
+        "produced_total": 0,
+        "recipe_id": cmd.get("recipe_id")
+        or (state.latest_telemetry["recipe_id"] if state.latest_telemetry else "STD"),
+        "completed": False,
+    }
+    await broadcast_ws({"type": "plan", "data": state.active_plan})
+    return {"sent": True, "command": cmd, "plan": state.active_plan}
+
+
+@app.delete("/api/plan")
+async def clear_plan() -> dict[str, Any]:
+    cmd = {"action": "CLEAR_PLAN"}
+    pub_err = await publish_command(cmd)
+    if pub_err:
+        raise HTTPException(status_code=503, detail=pub_err)
+    state.active_plan = None
+    await broadcast_ws({"type": "plan", "data": None})
+    return {"sent": True, "command": cmd}
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
