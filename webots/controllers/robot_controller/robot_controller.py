@@ -538,6 +538,9 @@ class ProductionLineController:
         )
 
     def set_production_plan(self, target_bottles: Optional[int], recipe_id: Optional[str] = None) -> None:
+        if target_bottles is not None and target_bottles > 0 and self.mode == "MANUAL":
+            print("[CMD] SET_PLAN blocked — switch to AUTO mode")
+            return
         if recipe_id and recipe_id in RECIPES and recipe_id != self.recipe_id:
             self.set_recipe(recipe_id)
         if target_bottles is None or target_bottles <= 0:
@@ -667,6 +670,9 @@ class ProductionLineController:
                 self._enter_packml_state("EXECUTE", reason="draining")
 
     def start(self) -> None:
+        if self.mode == "MANUAL":
+            print("[CMD] START blocked — switch to AUTO mode")
+            return
         if self.estop_active or self.active_fault:
             print("[CMD] START blocked — active fault/ESTOP")
             return
@@ -698,6 +704,9 @@ class ProductionLineController:
             print("[CMD] STOP -> HOLDING/HELD")
 
     def drain_line(self) -> None:
+        if self.mode == "MANUAL":
+            print("[CMD] DRAIN_LINE blocked — switch to AUTO mode")
+            return
         if self.estop_active or self.active_fault:
             print("[CMD] DRAIN_LINE blocked — active fault/ESTOP")
             return
@@ -1630,9 +1639,14 @@ class ProductionLineController:
                 self.stop()
             elif action == "SET_MODE":
                 mode = str(cmd.get("mode") or "").upper().strip()
-                if mode in ("AUTO", "MANUAL"):
+                if mode in ("AUTO", "MANUAL") and mode != self.mode:
                     self.mode = mode
                     print(f"[CMD] SET_MODE -> {self.mode}")
+                    if self.mode == "MANUAL" and self.packml_state == "EXECUTE":
+                        self.manual_draining = False
+                        self._enter_packml_state(
+                            "HOLDING", next_state="HELD", reason="switched to MANUAL"
+                        )
             elif action == "SET_RECIPE":
                 recipe_id = str(cmd.get("recipe_id") or "").upper().strip()
                 self.set_recipe(recipe_id)

@@ -485,6 +485,10 @@ def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
         "REFILL_TANK",
         "RESET_COUNTERS",
     }:
+        if action in {"START", "DRAIN_LINE"} and state.latest_telemetry is not None:
+            if state.latest_telemetry.get("mode") == "MANUAL":
+                return None, f"Akcja {action} jest zablokowana w trybie MANUAL. Przełącz na AUTO."
+
         if action == "DRAIN_LINE" and state.latest_telemetry is not None:
             if state.latest_telemetry["estop"]:
                 return None, "Nie można opróżnić linii podczas aktywnego E-STOP."
@@ -535,11 +539,15 @@ def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
                 return None, f"Nieprawidłowa receptura: {recipe_id} (dozwolone: STD, MINI)."
 
         if state.latest_telemetry is not None:
+            if state.latest_telemetry.get("mode") == "MANUAL":
+                return None, "Nie można ustawić planu w trybie MANUAL. Przełącz na AUTO."
             if state.latest_telemetry["estop"]:
                 return None, "Nie można ustawić planu podczas aktywnego E-STOP."
             packml_state = state.latest_telemetry.get("packml_state")
             if packml_state in {"ABORTING", "ABORTED", "CLEARING", "STOPPING"}:
                 return None, f"Ustawienie planu zablokowane w stanie {packml_state}."
+
+            
 
         cmd: dict[str, Any] = {"action": "SET_PLAN", "target_bottles": target_bottles}
         if recipe_id is not None:
