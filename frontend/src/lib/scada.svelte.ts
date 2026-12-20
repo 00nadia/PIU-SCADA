@@ -13,6 +13,27 @@ import type {
 
 const HISTORY_LIMIT = 80;
 
+const PACKML_TRANSITION_STATES = new Set([
+	'STARTING',
+	'HOLDING',
+	'UNHOLDING',
+	'SUSPENDING',
+	'UNSUSPENDING',
+	'STOPPING',
+	'ABORTING',
+	'CLEARING',
+	'RESETTING'
+]);
+
+const RECIPE_BLOCKED_PACKML = new Set([
+	'ABORTING',
+	'ABORTED',
+	'CLEARING',
+	'STOPPING',
+	'HOLDING',
+	'UNHOLDING'
+]);
+
 class ScadaStore {
 	wsConnected = $state(false);
 	lineOnline = $state(false);
@@ -41,13 +62,27 @@ class ScadaStore {
 			: 0
 	);
 	controlsOffline = $derived(!this.wsConnected || !this.lineOnline || !this.telemetry);
+	packmlState = $derived(this.telemetry?.packml_state ?? null);
+	isTransitioning = $derived(
+		Boolean(this.packmlState && PACKML_TRANSITION_STATES.has(this.packmlState))
+	);
 	startBlocked = $derived(
-		this.controlsOffline || Boolean(this.telemetry?.estop) || Boolean(this.telemetry?.active_fault)
+		this.controlsOffline ||
+			Boolean(this.telemetry?.estop) ||
+			Boolean(this.telemetry?.active_fault) ||
+			this.isTransitioning ||
+			this.packmlState === 'EXECUTE'
+	);
+	stopBlocked = $derived(
+		this.controlsOffline ||
+			this.isTransitioning ||
+			this.packmlState !== 'EXECUTE'
 	);
 	recipeBlocked = $derived(
 		this.controlsOffline ||
 			Boolean(this.telemetry?.estop) ||
 			Boolean(this.telemetry?.active_fault) ||
+			Boolean(this.packmlState && RECIPE_BLOCKED_PACKML.has(this.packmlState)) ||
 			(this.telemetry?.line_state !== 'IDLE' &&
 				this.telemetry?.line_state !== 'HOLD' &&
 				this.telemetry?.line_state !== 'RUN')
@@ -67,20 +102,50 @@ class ScadaStore {
 		if (!this.telemetry) return 'IDLE';
 		if (this.telemetry.active_fault === 'JAM_CONV') return 'FAULT';
 		if (this.telemetry.estop) return 'IDLE';
-		return this.telemetry.line_state === 'RUN' ? 'RUN' : 'IDLE';
+		return this.packmlState === 'EXECUTE' || this.telemetry.line_state === 'RUN' ? 'RUN' : 'IDLE';
 	});
 
 	statusText = $derived.by((): { label: string; color: string } => {
 		if (!this.wsConnected) return { label: 'BRAK BACKENDU', color: 'text-[#9aa3ad]' };
 		if (!this.lineOnline) return { label: 'LINIA OFFLINE', color: 'text-[#9aa3ad]' };
 		if (!this.telemetry) return { label: 'OCZEKIWANIE', color: 'text-[#cfd4d9]' };
+
+		const pState = this.telemetry.packml_state;
+		const sub = this.telemetry.packml_substate;
+		const subSuffix = sub && sub !== 'NORMAL' ? ` (${sub})` : '';
+
+		if (this.viewMode === 'DIAGNOSTICS' && pState) {
+			if (pState === 'ABORTING' || pState === 'ABORTED' || this.telemetry.estop) {
+				return { label: `▲ ${pState}${subSuffix}`, color: 'text-[#fca5a5]' };
+			}
+			if (pState === 'EXECUTE') {
+				return { label: `▶ ${pState}${subSuffix}`, color: 'text-[#86efac]' };
+			}
+			if (pState === 'IDLE' || pState === 'STOPPED') {
+				return { label: `■ ${pState}${subSuffix}`, color: 'text-[#dfe3e7]' };
+			}
+			return { label: `◆ ${pState}${subSuffix}`, color: 'text-[#fcd34d]' };
+		}
+
 		if (this.telemetry.estop) return { label: '▲ E-STOP', color: 'text-[#fca5a5]' };
 		if (this.telemetry.active_fault) {
 			return { label: `▲ ${this.telemetry.active_fault}`, color: 'text-[#fca5a5]' };
 		}
-		if (this.telemetry.line_state === 'FAULT') return { label: '▲ AWARIA', color: 'text-[#fca5a5]' };
-		if (this.telemetry.line_state === 'RUN') return { label: '▶ RUN', color: 'text-[#f1f3f5]' };
-		if (this.telemetry.line_state === 'HOLD') return { label: '◆ HOLD', color: 'text-[#fcd34d]' };
+		if (pState === 'SUSPENDING' || pState === 'SUSPENDED' || sub === 'CHANGEOVER') {
+			return { label: '◆ PRZEZBROJENIE', color: 'text-[#fcd34d]' };
+		}
+		if (this.isTransitioning) {
+			return { label: `◆ ${pState}`, color: 'text-[#fcd34d]' };
+		}
+		if (this.telemetry.line_state === 'FAULT' || pState === 'ABORTED') {
+			return { label: '▲ AWARIA', color: 'text-[#fca5a5]' };
+		}
+		if (this.telemetry.line_state === 'RUN' || pState === 'EXECUTE') {
+			return { label: '▶ RUN', color: 'text-[#f1f3f5]' };
+		}
+		if (this.telemetry.line_state === 'HOLD' || pState === 'HELD') {
+			return { label: '◆ HOLD', color: 'text-[#fcd34d]' };
+		}
 		if (this.telemetry.line_state === 'MAINT') return { label: '◆ SERWIS', color: 'text-[#fcd34d]' };
 		return { label: '■ IDLE', color: 'text-[#dfe3e7]' };
 	});
@@ -216,7 +281,7 @@ class ScadaStore {
 
 	setRecipe(recipeId: RecipeId) {
 		if (this.recipeBlocked) {
-			const msg = `Zmiana receptury na ${recipeId} zablokowana (stan ${this.telemetry?.line_state ?? 'OFFLINE'} lub aktywna awaria/E-STOP).`;
+			const msg = `Zmiana receptury na ${recipeId} zablokowana (stan ${this.packmlState ?? this.telemetry?.line_state ?? 'OFFLINE'} lub aktywna awaria/E-STOP).`;
 			this.errorBanner = msg;
 			this.addLog('BŁĄD', msg);
 			return;
