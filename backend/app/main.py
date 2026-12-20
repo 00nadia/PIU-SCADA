@@ -39,6 +39,11 @@ ALLOWED_MODES = {"AUTO", "MANUAL"}
 ALLOWED_RECIPES = {"STD", "MINI"}
 ALLOWED_ROBOT_STATES = {"IDLE", "RUN", "BYPASS", "FAULT"}
 ALLOWED_FAULTS = {"FAULT_R1", "FAULT_R2", "FAULT_R3", "JAM_CONV"}
+ALLOWED_PACKML_STATES = {
+    "UNDEFINED", "OFF", "STOPPED", "STARTING", "IDLE", "SUSPENDED", "EXECUTE",
+    "STOPPING", "ABORTING", "ABORTED", "HOLDING", "HELD", "UNHOLDING",
+    "SUSPENDING", "UNSUSPENDING", "RESETTING", "CLEARING",
+}
 
 MAG_LOW_THRESHOLD = 10
 TANK_LOW_THRESHOLD = 20.0
@@ -155,7 +160,8 @@ async def save_telemetry(sample: dict[str, Any]) -> None:
             await cur.execute(
                 """
                 INSERT INTO telemetry (
-                    line_id, line_state, mode, estop, recipe_id,
+                    line_id, line_state, packml_state, packml_state_code, packml_substate,
+                    packml_timers_json, mode, estop, recipe_id,
                     r1_state, r2_state, r3_state, active_fault,
                     mag_bottles, mag_caps, tank_level_pct,
                     batch_fill, batch_size, batch_count,
@@ -163,7 +169,8 @@ async def save_telemetry(sample: dict[str, Any]) -> None:
                     planned_s, runtime_s,
                     oee_pct, avail_pct, perf_pct, qual_pct
                 ) VALUES (
-                    %(line_id)s, %(line_state)s, %(mode)s, %(estop)s, %(recipe_id)s,
+                    %(line_id)s, %(line_state)s, %(packml_state)s, %(packml_state_code)s, %(packml_substate)s,
+                    %(packml_timers_json)s::jsonb, %(mode)s, %(estop)s, %(recipe_id)s,
                     %(r1_state)s, %(r2_state)s, %(r3_state)s, %(active_fault)s,
                     %(mag_bottles)s, %(mag_caps)s, %(tank_level_pct)s,
                     %(batch_fill)s, %(batch_size)s, %(batch_count)s,
@@ -194,6 +201,28 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
         if val not in ALLOWED_ROBOT_STATES:
             raise ValueError(f"Nieprawidłowy {name}: {val}")
 
+    fallback_packml = {
+        "RUN": "EXECUTE",
+        "HOLD": "HELD",
+        "FAULT": "ABORTED",
+        "IDLE": "IDLE",
+        "MAINT": "HELD",
+    }[line_state]
+    packml_state = str(raw.get("packml_state") or fallback_packml).upper()
+    if packml_state not in ALLOWED_PACKML_STATES:
+        raise ValueError(f"Nieprawidłowy packml_state: {packml_state}")
+
+    packml_state_code = int(raw.get("packml_state_code") or 0)
+    packml_substate = str(raw.get("packml_substate") or "NORMAL").upper()
+
+    raw_timers = raw.get("packml_timers_s")
+    packml_timers_s: dict[str, float] = {}
+    if isinstance(raw_timers, dict):
+        for k, v in raw_timers.items():
+            key = str(k).upper()
+            if key in ALLOWED_PACKML_STATES:
+                packml_timers_s[key] = round(max(0.0, float(v)), 2)
+
     active_fault_raw = raw.get("active_fault")
     active_fault = str(active_fault_raw).upper() if active_fault_raw else None
 
@@ -217,6 +246,11 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "line_id": str(raw.get("line_id") or LINE_ID),
         "line_state": line_state,
+        "packml_state": packml_state,
+        "packml_state_code": packml_state_code,
+        "packml_substate": packml_substate,
+        "packml_timers_s": packml_timers_s,
+        "packml_timers_json": json.dumps(packml_timers_s),
         "mode": mode,
         "estop": bool(raw["estop"]),
         "recipe_id": recipe_id,
@@ -239,7 +273,6 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
         **kpis,
         "ts": datetime.now(timezone.utc).isoformat(),
     }
-
 
 async def evaluate_alarms(prev: dict[str, Any] | None, curr: dict[str, Any]) -> None:
     line_id = curr["line_id"]
@@ -326,7 +359,16 @@ async def handle_telemetry_message(payload_text: str) -> None:
     now_mono = time.monotonic()
     state_changed = prev is None or any(
         prev[k] != sample[k]
-        for k in ("line_state", "estop", "recipe_id", "active_fault", "bottles_total", "batch_count")
+        for k in (
+            "line_state",
+            "packml_state",
+            "packml_substate",
+            "estop",
+            "recipe_id",
+            "active_fault",
+            "bottles_total",
+            "batch_count",
+        )
     )
     if state_changed or (now_mono - state.last_db_save_mono >= DB_SAVE_INTERVAL_S):
         state.last_db_save_mono = now_mono
@@ -409,6 +451,9 @@ def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
         if state.latest_telemetry is not None:
             if state.latest_telemetry["estop"]:
                 return None, "Nie można zmienić receptury podczas aktywnego E-STOP."
+            packml_state = state.latest_telemetry.get("packml_state")
+            if packml_state in {"ABORTING", "ABORTED", "CLEARING", "STOPPING", "HOLDING", "UNHOLDING"}:
+                return None, f"Zmiana receptury zablokowana w stanie {packml_state}."
             if state.latest_telemetry["line_state"] not in ("IDLE", "HOLD", "RUN"):
                 return None, f"Zmiana receptury zablokowana w stanie {state.latest_telemetry['line_state']}."
         return {"action": "SET_RECIPE", "recipe_id": recipe_id}, None
@@ -487,7 +532,9 @@ async def get_telemetry(limit: int = Query(default=120, ge=1, le=1000)) -> list[
             await cur.execute(
                 """
                 SELECT
-                    id, ts, line_id, line_state, mode, estop, recipe_id,
+                    id, ts, line_id, line_state, packml_state, packml_state_code,
+                    packml_substate, packml_timers_json AS packml_timers_s,
+                    mode, estop, recipe_id,
                     r1_state, r2_state, r3_state, active_fault,
                     mag_bottles, mag_caps, tank_level_pct,
                     batch_fill, batch_size, batch_count,
