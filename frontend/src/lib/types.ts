@@ -1,4 +1,22 @@
 export type LineState = 'IDLE' | 'RUN' | 'HOLD' | 'FAULT' | 'MAINT';
+export type PackmlState =
+	| 'UNDEFINED'
+	| 'OFF'
+	| 'STOPPED'
+	| 'STARTING'
+	| 'IDLE'
+	| 'SUSPENDED'
+	| 'EXECUTE'
+	| 'STOPPING'
+	| 'ABORTING'
+	| 'ABORTED'
+	| 'HOLDING'
+	| 'HELD'
+	| 'UNHOLDING'
+	| 'SUSPENDING'
+	| 'UNSUSPENDING'
+	| 'RESETTING'
+	| 'CLEARING';
 export type OperatingMode = 'AUTO' | 'MANUAL';
 export type RecipeId = 'STD' | 'MINI';
 export type RobotState = 'IDLE' | 'RUN' | 'BYPASS' | 'FAULT';
@@ -36,6 +54,10 @@ export interface TelemetryData {
 	perf_pct: number;
 	qual_pct: number;
 	bottles_total: number;
+	packml_state?: PackmlState;
+	packml_state_code?: number;
+	packml_substate?: string;
+	packml_timers_s?: Record<string, number>;
 }
 
 export interface AlarmItem {
