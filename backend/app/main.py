@@ -37,7 +37,7 @@ RECIPE_NOMINAL_CYCLE_S = {
 ALLOWED_LINE_STATES = {"IDLE", "RUN", "HOLD", "FAULT", "MAINT"}
 ALLOWED_MODES = {"AUTO", "MANUAL"}
 ALLOWED_RECIPES = {"STD", "MINI"}
-ALLOWED_ROBOT_STATES = {"IDLE", "RUN", "BYPASS", "FAULT"}
+ALLOWED_ROBOT_STATES = {"IDLE", "RUN", "BYPASS", "FAULT", "STOPPED"}
 ALLOWED_FAULTS = {"FAULT_R1", "FAULT_R2", "FAULT_R3", "JAM_CONV"}
 ALLOWED_PACKML_STATES = {
     "UNDEFINED", "OFF", "STOPPED", "STARTING", "IDLE", "SUSPENDED", "EXECUTE",
@@ -226,6 +226,18 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
     active_fault_raw = raw.get("active_fault")
     active_fault = str(active_fault_raw).upper() if active_fault_raw else None
 
+    dose_state_raw = raw.get("dose_state")
+    dose_state = str(dose_state_raw).upper() if dose_state_raw else None
+    if dose_state not in ALLOWED_ROBOT_STATES:
+        dose_state = None
+
+    raw_starved = raw.get("starved_stations")
+    starved_stations = (
+        [str(s).upper() for s in raw_starved if isinstance(s, str)]
+        if isinstance(raw_starved, list)
+        else []
+    )
+
     bottles_ok = max(0, int(raw["bottles_ok"]))
     reject_no_cap = max(0, int(raw["reject_no_cap"]))
     reject_dose = max(0, int(raw["reject_dose"]))
@@ -257,6 +269,8 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
         "r1_state": r1_state,
         "r2_state": r2_state,
         "r3_state": r3_state,
+        "dose_state": dose_state,
+        "starved_stations": starved_stations,
         "active_fault": active_fault,
         "mag_bottles": max(0, int(raw["mag_bottles"])),
         "mag_caps": max(0, int(raw["mag_caps"])),
@@ -274,14 +288,13 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
         "ts": datetime.now(timezone.utc).isoformat(),
     }
 
+
 async def evaluate_alarms(prev: dict[str, Any] | None, curr: dict[str, Any]) -> None:
     line_id = curr["line_id"]
 
-    # 1. E-STOP
     if curr["estop"] and (prev is None or not prev["estop"]):
         await create_alarm("ESTOP_ACTIVE", "CRITICAL", "Aktywowano awaryjne zatrzymanie linii (E-STOP).", line_id)
 
-    # 2. Awarie maszyn / zacięcie
     fault = curr["active_fault"]
     prev_fault = prev["active_fault"] if prev is not None else None
     if fault and fault != prev_fault:
@@ -293,7 +306,6 @@ async def evaluate_alarms(prev: dict[str, Any] | None, curr: dict[str, Any]) -> 
         }
         await create_alarm(fault, "CRITICAL", labels.get(fault, f"Awaria stanowiska: {fault}"), line_id)
 
-    # 3. Niski zapas podajnika obrotowego
     mag_low = curr["mag_bottles"] <= MAG_LOW_THRESHOLD or curr["mag_caps"] <= MAG_LOW_THRESHOLD
     if mag_low and not state.mag_low_active:
         state.mag_low_active = True
@@ -306,7 +318,6 @@ async def evaluate_alarms(prev: dict[str, Any] | None, curr: dict[str, Any]) -> 
     elif not mag_low:
         state.mag_low_active = False
 
-    # 4. Niski poziom zbiornika dozownika
     tank_low = curr["tank_level_pct"] <= TANK_LOW_THRESHOLD
     if tank_low and not state.tank_low_active:
         state.tank_low_active = True
@@ -319,7 +330,6 @@ async def evaluate_alarms(prev: dict[str, Any] | None, curr: dict[str, Any]) -> 
     elif not tank_low:
         state.tank_low_active = False
 
-    # 5. Seria 3 kolejnych odrzutów
     if prev is not None:
         if curr["bottles_total"] < prev["bottles_total"]:
             state.reject_streak = 0
@@ -435,7 +445,16 @@ async def mqtt_listener() -> None:
 
 def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
     action = str(raw.get("action") or "").upper().strip()
-    if action in {"START", "STOP", "ESTOP", "RESET_ESTOP", "RESET_FAULT", "REFILL_MAG", "REFILL_TANK"}:
+    if action in {
+        "START",
+        "STOP",
+        "ESTOP",
+        "RESET_ESTOP",
+        "RESET_FAULT",
+        "REFILL_MAG",
+        "REFILL_TANK",
+        "RESET_COUNTERS",
+    }:
         return {"action": action}, None
 
     if action == "SET_MODE":
