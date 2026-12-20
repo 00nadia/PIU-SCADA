@@ -21,6 +21,13 @@ from typing import Optional
 
 from controller import Keyboard, Supervisor
 
+import json
+import os
+import queue
+import threading
+
+import paho.mqtt.client as mqtt
+
 # ---------------------------------------------------------------------------
 # Geometry constants (matching arena.wbt)
 # ---------------------------------------------------------------------------
@@ -73,7 +80,7 @@ CHANGEOVER_S = 5.0
 PARK_Z = -5.0
 
 # ---------------------------------------------------------------------------
-# Recipes (aligned with docs/contract.md + optional TEST mode)
+# Recipes (aligned with docs/contract.md)
 # ---------------------------------------------------------------------------
 RECIPES = {
     "STD": {
@@ -104,22 +111,8 @@ RECIPES = {
         "slot_spacing": (0.092, 0.095),
         "nominal_cycle_s": 2.4,
     },
-    "TEST": {
-        "label": "TEST / EMPTY (no dose, no cap)",
-        "color": (0.82, 0.84, 0.88),
-        "scale": (0.95, 0.95, 0.90),
-        "dose_active": False,
-        "dose_ml": 0,
-        "dose_s": 0.0,
-        "tank_use_pct": 0.0,
-        "r2_active": False,
-        "batch_size": 6,
-        "grid": (2, 3),
-        "slot_spacing": (0.12, 0.115),
-        "nominal_cycle_s": 1.8,
-    },
 }
-RECIPE_ORDER = ["STD", "MINI", "TEST"]
+RECIPE_ORDER = ["STD", "MINI"]
 
 DEFECT_COLOR = (0.90, 0.14, 0.14)
 COL_GREEN = (0.12, 0.85, 0.25)
@@ -329,6 +322,59 @@ CONVEYOR_STAGES = (
 )
 
 
+class ScadaMqttBridge:
+    def __init__(self, line_id: str = "line-1") -> None:
+        self.host = os.getenv("MQTT_HOST", "localhost")
+        self.port = int(os.getenv("MQTT_PORT", "1883"))
+        self.topic_telemetry = f"piu/{line_id}/telemetry"
+        self.topic_status = f"piu/{line_id}/status"
+        self.topic_cmd = f"piu/{line_id}/cmd"
+        self.commands: queue.Queue[dict] = queue.Queue()
+        self._stop = threading.Event()
+
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        self.client.will_set(self.topic_status, payload="offline", qos=1, retain=True)
+        self.client.on_connect = self._on_connect
+        self.client.on_message = self._on_message
+        self.client.reconnect_delay_set(min_delay=1, max_delay=10)
+
+        threading.Thread(target=self._connect_loop, daemon=True).start()
+
+    def _connect_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.client.connect(self.host, self.port, keepalive=30)
+                self.client.loop_forever()
+            except Exception as exc:
+                print(f"[MQTT] Connect retry: {exc}")
+                self._stop.wait(3.0)
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties=None) -> None:
+        client.publish(self.topic_status, payload="online", qos=1, retain=True)
+        client.subscribe(self.topic_cmd, qos=1)
+        print(f"[MQTT] Connected to {self.host}:{self.port}")
+
+    def _on_message(self, client, userdata, msg) -> None:
+        try:
+            payload = json.loads(msg.payload.decode("utf-8"))
+            if isinstance(payload, dict):
+                self.commands.put(payload)
+        except Exception as exc:
+            print(f"[MQTT] Bad cmd payload: {exc}")
+
+    def publish_telemetry(self, telemetry: dict) -> None:
+        if self.client.is_connected():
+            self.client.publish(self.topic_telemetry, json.dumps(telemetry), qos=0, retain=True)
+
+    def close(self) -> None:
+        self._stop.set()
+        try:
+            self.client.publish(self.topic_status, payload="offline", qos=1, retain=True)
+            self.client.disconnect()
+        except Exception:
+            pass
+
+
 class ProductionLineController:
     def __init__(self) -> None:
         self.sup = Supervisor()
@@ -435,6 +481,9 @@ class ProductionLineController:
         self.last_hud_update = -1.0
         self.sim_time = 0.0
 
+        self.last_telemetry_pub = -1.0
+        self.mqtt = ScadaMqttBridge(line_id="line-1")
+
         self._apply_recipe_visuals()
         self._update_lights()
         self._update_hud(force=True)
@@ -516,7 +565,7 @@ class ProductionLineController:
     def reset_estop(self) -> None:
         if self.estop_active:
             self.estop_active = False
-            self.line_state = "HOLD" if not self.active_fault else "FAULT"
+            self.line_state = "FAULT" if self.active_fault else "HOLD"
             print("[CMD] RESET_ESTOP")
 
     def inject_fault(self, fault_code: str) -> None:
@@ -1122,50 +1171,97 @@ class ProductionLineController:
     # ------------------------------------------------------------------
     def run(self) -> None:
         dt = self.timestep / 1000.0
-        while self.sup.step(self.timestep) != -1:
-            self.sim_time += dt
-            self._poll_keyboard()
+        try:
+            while self.sup.step(self.timestep) != -1:
+                self.sim_time += dt
+                self._drain_mqtt_commands()
+                self._poll_keyboard()
 
-            if self.changeover_phase == "CHANGEOVER" and not self.estop_active and not self.active_fault:
-                self.planned_s += dt
-                self.changeover_timer -= dt
-                self.r1.move_toward(self.r1.home_xyz, 0.7, dt)
-                self.r2.move_toward(self.r2.home_xyz, 0.7, dt)
-                self.r3.move_toward(self.r3.home_xyz, 0.7, dt)
-                if self.changeover_timer <= 0.0:
-                    self.recipe_id = self.pending_recipe_id
-                    self.pending_recipe_id = None
-                    self.changeover_phase = None
-                    self.changeover_timer = 0.0
-                    self._apply_recipe_visuals()
-                    self.line_state = "RUN" if self.resume_after_changeover else "HOLD"
-                    print(
-                        f"[CHANGEOVER] Complete -> active recipe: "
-                        f"{self.recipe_id} ({RECIPES[self.recipe_id]['label']})"
-                    )
-            elif self.line_state == "RUN":
-                self.planned_s += dt
-                self.runtime_s += dt
-                self._step_r1(dt)
-                self._step_conveyor_and_stations(dt)
-                self._step_r2(dt)
-                self._step_r3(dt)
-                if self.changeover_phase == "DRAINING" and not self._has_active_bottles():
-                    self.changeover_phase = "CHANGEOVER"
-                    self.changeover_timer = CHANGEOVER_S
-                    self.line_state = "HOLD"
-                    self._dispatch_batch(partial=True)
-                    print(
-                        f"[CHANGEOVER] Line drained — {CHANGEOVER_S:.1f}s changeover: "
-                        f"{self.recipe_id} -> {self.pending_recipe_id}"
-                    )
-            elif self.line_state == "HOLD":
-                self.planned_s += dt
+                if self.changeover_phase == "CHANGEOVER" and not self.estop_active and not self.active_fault:
+                    self.planned_s += dt
+                    self.changeover_timer -= dt
+                    self.r1.move_toward(self.r1.home_xyz, 0.7, dt)
+                    self.r2.move_toward(self.r2.home_xyz, 0.7, dt)
+                    self.r3.move_toward(self.r3.home_xyz, 0.7, dt)
+                    if self.changeover_timer <= 0.0:
+                        self.recipe_id = self.pending_recipe_id
+                        self.pending_recipe_id = None
+                        self.changeover_phase = None
+                        self.changeover_timer = 0.0
+                        self._apply_recipe_visuals()
+                        self.line_state = "RUN" if self.resume_after_changeover else "HOLD"
+                        print(
+                            f"[CHANGEOVER] Complete -> active recipe: "
+                            f"{self.recipe_id} ({RECIPES[self.recipe_id]['label']})"
+                        )
+                elif self.line_state == "RUN":
+                    self.planned_s += dt
+                    self.runtime_s += dt
+                    self._step_r1(dt)
+                    self._step_conveyor_and_stations(dt)
+                    self._step_r2(dt)
+                    self._step_r3(dt)
+                    if self.changeover_phase == "DRAINING" and not self._has_active_bottles():
+                        self.changeover_phase = "CHANGEOVER"
+                        self.changeover_timer = CHANGEOVER_S
+                        self.line_state = "HOLD"
+                        self._dispatch_batch(partial=True)
+                        print(
+                            f"[CHANGEOVER] Line drained — {CHANGEOVER_S:.1f}s changeover: "
+                            f"{self.recipe_id} -> {self.pending_recipe_id}"
+                        )
+                elif self.line_state == "HOLD":
+                    self.planned_s += dt
 
-            self._update_carousels_visuals(dt)
-            self._update_station_lamps(dt)
-            self._update_lights()
-            self._update_hud()
+                self._update_carousels_visuals(dt)
+                self._update_station_lamps(dt)
+                self._update_lights()
+                self._update_hud()
+
+                if (self.sim_time - self.last_telemetry_pub) >= 0.5:
+                    self.last_telemetry_pub = self.sim_time
+                    self.mqtt.publish_telemetry(self.get_telemetry())
+        finally:
+            self.mqtt.close()
+
+    def _drain_mqtt_commands(self) -> None:
+        while True:
+            try:
+                cmd = self.mqtt.commands.get_nowait()
+            except queue.Empty:
+                break
+
+            action = str(cmd.get("action") or "").upper().strip()
+            if action == "START":
+                self.start()
+            elif action == "STOP":
+                self.stop()
+            elif action == "SET_MODE":
+                mode = str(cmd.get("mode") or "").upper().strip()
+                if mode in ("AUTO", "MANUAL"):
+                    self.mode = mode
+                    print(f"[CMD] SET_MODE -> {self.mode}")
+            elif action == "SET_RECIPE":
+                recipe_id = str(cmd.get("recipe_id") or "").upper().strip()
+                self.set_recipe(recipe_id)
+            elif action == "ESTOP":
+                self.trigger_estop()
+            elif action == "RESET_ESTOP":
+                self.reset_estop()
+            elif action == "INJECT_FAULT":
+                target = str(cmd.get("target") or "").upper().strip()
+                if target in ("FAULT_R1", "FAULT_R2", "FAULT_R3"):
+                    self.inject_fault(target)
+                elif target == "JAM_CONV":
+                    self.active_fault = "JAM_CONV"
+                    self.line_state = "FAULT"
+                    print("[CMD] INJECT_FAULT -> JAM_CONV")
+            elif action == "RESET_FAULT":
+                self.reset_fault()
+            elif action == "REFILL_MAG":
+                self.refill_mag()
+            elif action == "REFILL_TANK":
+                self.refill_tank()
 
 
 if __name__ == "__main__":

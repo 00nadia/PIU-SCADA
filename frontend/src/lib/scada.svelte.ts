@@ -47,7 +47,10 @@ class ScadaStore {
 	recipeBlocked = $derived(
 		this.controlsOffline ||
 			Boolean(this.telemetry?.estop) ||
-			(this.telemetry?.line_state !== 'IDLE' && this.telemetry?.line_state !== 'HOLD')
+			Boolean(this.telemetry?.active_fault) ||
+			(this.telemetry?.line_state !== 'IDLE' &&
+				this.telemetry?.line_state !== 'HOLD' &&
+				this.telemetry?.line_state !== 'RUN')
 	);
 	magLow = $derived(
 		Boolean(
@@ -213,7 +216,7 @@ class ScadaStore {
 
 	setRecipe(recipeId: RecipeId) {
 		if (this.recipeBlocked) {
-			const msg = `Zmiana receptury na ${recipeId} zablokowana (wymagany IDLE lub HOLD).`;
+			const msg = `Zmiana receptury na ${recipeId} zablokowana (stan ${this.telemetry?.line_state ?? 'OFFLINE'} lub aktywna awaria/E-STOP).`;
 			this.errorBanner = msg;
 			this.addLog('BŁĄD', msg);
 			return;

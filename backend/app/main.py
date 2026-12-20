@@ -409,8 +409,8 @@ def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
         if state.latest_telemetry is not None:
             if state.latest_telemetry["estop"]:
                 return None, "Nie można zmienić receptury podczas aktywnego E-STOP."
-            if state.latest_telemetry["line_state"] not in ("IDLE", "HOLD"):
-                return None, f"Zmiana receptury zablokowana w stanie {state.latest_telemetry['line_state']} (wymagany IDLE lub HOLD)."
+            if state.latest_telemetry["line_state"] not in ("IDLE", "HOLD", "RUN"):
+                return None, f"Zmiana receptury zablokowana w stanie {state.latest_telemetry['line_state']}."
         return {"action": "SET_RECIPE", "recipe_id": recipe_id}, None
 
     if action == "INJECT_FAULT":

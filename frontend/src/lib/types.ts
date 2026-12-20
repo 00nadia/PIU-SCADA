@@ -1,7 +1,7 @@
-export type LineState = 'IDLE' | 'RUN' | 'HOLD' | 'MAINT' | 'STOPPED' | 'FAULT' | 'ESTOP';
+export type LineState = 'IDLE' | 'RUN' | 'HOLD' | 'FAULT' | 'MAINT';
 export type OperatingMode = 'AUTO' | 'MANUAL';
 export type RecipeId = 'STD' | 'MINI';
-export type RobotState = 'IDLE' | 'RUN' | 'BYPASS' | 'FAULT' | 'ESTOP' | 'STOPPED';
+export type RobotState = 'IDLE' | 'RUN' | 'BYPASS' | 'FAULT';
 export type AlarmSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
 export type ViewMode = 'OPERATOR' | 'DIAGNOSTICS';
 
