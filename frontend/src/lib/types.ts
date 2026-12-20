@@ -19,7 +19,7 @@ export type PackmlState =
 	| 'CLEARING';
 export type OperatingMode = 'AUTO' | 'MANUAL';
 export type RecipeId = 'STD' | 'MINI';
-export type RobotState = 'IDLE' | 'RUN' | 'BYPASS' | 'FAULT';
+export type RobotState = 'IDLE' | 'RUN' | 'BYPASS' | 'FAULT' | 'STOPPED';
 export type AlarmSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
 export type ViewMode = 'OPERATOR' | 'DIAGNOSTICS';
 
@@ -36,6 +36,8 @@ export interface TelemetryData {
 	r1_state: RobotState;
 	r2_state: RobotState;
 	r3_state: RobotState;
+	dose_state?: RobotState;
+	starved_stations?: string[];
 	active_fault: FaultCode | null;
 	mag_bottles: number;
 	mag_caps: number;
@@ -81,6 +83,7 @@ export type RobotCommand =
 	| { action: 'SET_RECIPE'; recipe_id: RecipeId }
 	| { action: 'REFILL_MAG' }
 	| { action: 'REFILL_TANK' }
+	| { action: 'RESET_COUNTERS' }
 	| { action: 'INJECT_FAULT'; target: FaultCode };
 
 export interface CommandLogEntry {

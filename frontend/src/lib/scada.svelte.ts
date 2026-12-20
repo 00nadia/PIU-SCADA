@@ -343,6 +343,23 @@ class ScadaStore {
 		);
 	}
 
+	resetCounters() {
+		if (this.controlsOffline) {
+			const msg = 'Reset liczników zablokowany — brak połączenia z linią lub backendem.';
+			this.errorBanner = msg;
+			this.showToast(msg, 'error', 4500);
+			this.addLog('BŁĄD', `Brak WS — RESET_COUNTERS`);
+			return;
+		}
+
+		this.sendCommand({ action: 'RESET_COUNTERS' }, 'UI');
+		this.showToast(
+			'Wysłano RESET_COUNTERS — wyzerowano liczniki linii; historia w PostgreSQL pozostaje bez zmian.',
+			'info',
+			5500
+		);
+	}
+
 	injectFault(target: FaultCode) {
 		this.sendCommand({ action: 'INJECT_FAULT', target }, 'UI');
 	}

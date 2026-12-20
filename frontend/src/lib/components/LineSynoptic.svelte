@@ -11,6 +11,7 @@
 		Array.from({ length: scada.currentRecipeMeta.batchSize }, (_, i) => i)
 	);
 	let convJamFault = $derived(scada.telemetry?.active_fault === 'JAM_CONV');
+	let doseStopped = $derived(scada.telemetry?.dose_state === 'STOPPED');
 </script>
 
 <div>
@@ -65,20 +66,16 @@
 				</marker>
 			</defs>
 
-			<!-- Ramię 1 (+X): Karuzela butelek -> R1 -> Dozownik -> R2 (narożnik L) -->
 			<line x1="104" y1="78" x2="134" y2="78" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 			<line x1="242" y1="78" x2="272" y2="78" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 			<line x1="392" y1="78" x2="432" y2="78" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 
-			<!-- Magazyn zakrętek (CAROUSEL_CAPS) -> R2 -->
 			<line x1="566" y1="78" x2="546" y2="78" stroke="#3f464e" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-n)" />
 
-			<!-- Ramię 2 (-Y): R2 -> Etykieciarka/CONV_2 -> QC Gate -> R3 -->
 			<line x1="494" y1="126" x2="494" y2="152" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 			<line x1="494" y1="202" x2="494" y2="226" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 			<line x1="494" y1="274" x2="494" y2="298" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 
-			<!-- Rozdział R3: OK (w lewo do paczki) oraz REJECT (do kosza) -->
 			<line x1="434" y1="342" x2="388" y2="342" stroke="#3f464e" stroke-width="1.8" marker-end="url(#arr-n)" />
 			<text x="411" y="333" text-anchor="middle" fill="#3f464e" font-size="10" font-family="monospace">
 				OK
@@ -96,7 +93,6 @@
 				REJECT (DOZA / BRAK ZAKRĘTKI / ETYKIETA)
 			</text>
 
-			<!-- 1. Karuzela butelek -->
 			<a href="/stations/karuzela" aria-label="Karuzela butelek" class="cursor-pointer hover:opacity-85">
 				<title>Magazyn butelek (CAROUSEL)</title>
 				<g transform="translate(64, 78)">
@@ -118,7 +114,6 @@
 				</g>
 			</a>
 
-			<!-- 2. R1 -->
 			<a href="/stations/r1" aria-label="R1 Podawanie" class="cursor-pointer hover:opacity-85">
 				<title>R1 Podawanie</title>
 				<g transform="translate(136, 34)">
@@ -134,15 +129,14 @@
 				</g>
 			</a>
 
-			<!-- 3. Dozownik (CONVEYOR_1) -->
 			<a href="/stations/dozownik" aria-label="Dozownik" class="cursor-pointer hover:opacity-85">
 				<title>Dozownik / Przenośnik 1</title>
 				<g transform="translate(274, 26)">
 					<rect
 						width="118"
 						height="104"
-						fill={scada.tankLow ? '#fef3c7' : '#e4e8ec'}
-						stroke={scada.tankLow ? '#b45309' : '#3f464e'}
+						fill={doseStopped || scada.tankLow ? '#fef3c7' : '#e4e8ec'}
+						stroke={doseStopped || scada.tankLow ? '#b45309' : '#3f464e'}
 						stroke-width="2"
 					/>
 					<text x="59" y="18" text-anchor="middle" fill="#1c2126" font-size="10.5" font-family="monospace">
@@ -154,7 +148,7 @@
 						y={30 + (60 - tankFillH)}
 						width="18"
 						height={tankFillH}
-						fill={scada.tankLow ? '#b45309' : '#4a5562'}
+						fill={doseStopped || scada.tankLow ? '#b45309' : '#4a5562'}
 					/>
 					<text x="79" y="52" text-anchor="middle" fill="#1c2126" font-size="15" font-family="monospace">
 						{(scada.telemetry?.tank_level_pct ?? 0).toFixed(0)}%
@@ -162,13 +156,12 @@
 					<text x="79" y="69" text-anchor="middle" fill="#4f5761" font-size="10" font-family="monospace">
 						{scada.currentRecipeMeta.doseMl} ml
 					</text>
-					<text x="79" y="88" text-anchor="middle" fill={scada.tankLow ? '#92400e' : '#3f464e'} font-size="9.5" font-family="monospace">
-						{scada.tankLow ? '◆ TANK_LOW' : 'CONV_1'}
+					<text x="79" y="88" text-anchor="middle" fill={doseStopped || scada.tankLow ? '#92400e' : '#3f464e'} font-size="9.5" font-family="monospace">
+						{doseStopped ? '■ STOPPED' : scada.tankLow ? '◆ TANK_LOW' : 'CONV_1'}
 					</text>
 				</g>
 			</a>
 
-			<!-- 4. R2 (narożnik L — zakręcanie) -->
 			<a href="/stations/r2" aria-label="R2 Zakrętka" class="cursor-pointer hover:opacity-85">
 				<title>R2 Zakręcanie (obsługuje BYPASS w MINI)</title>
 				<g transform="translate(434, 34)" opacity={r2Visual.opacity}>
@@ -195,7 +188,6 @@
 				</g>
 			</a>
 
-			<!-- 5. Magazyn zakrętek (CAROUSEL_CAPS) -->
 			<a href="/stations/karuzela" aria-label="Magazyn zakrętek" class="cursor-pointer hover:opacity-85">
 				<title>Magazyn zakrętek (CAROUSEL_CAPS)</title>
 				<g transform="translate(598, 78)">
@@ -214,7 +206,6 @@
 				</g>
 			</a>
 
-			<!-- 6. Etykieciarka (CONVEYOR_2 — LABELER) -->
 			<a href="/stations/przenosnik" aria-label="Etykieciarka i przenośnik 2" class="cursor-pointer hover:opacity-85">
 				<title>Etykieciarka / Przenośnik 2 (wspólny kod JAM_CONV)</title>
 				<g transform="translate(414, 152)">
@@ -234,7 +225,6 @@
 				</g>
 			</a>
 
-			<!-- 7. Bramka QC (QC_GATE) -->
 			<a href="/stations/przenosnik" aria-label="Bramka kontroli jakości QC" class="cursor-pointer hover:opacity-85">
 				<title>Bramka QC (wspólny kod JAM_CONV)</title>
 				<g transform="translate(414, 226)">
@@ -254,7 +244,6 @@
 				</g>
 			</a>
 
-			<!-- 8. R3 Pakowacz -->
 			<a href="/stations/r3" aria-label="R3 Pakowacz" class="cursor-pointer hover:opacity-85">
 				<title>R3 Pakowacz</title>
 				<g transform="translate(436, 298)">
@@ -269,7 +258,6 @@
 				</g>
 			</a>
 
-			<!-- 9. Paczka / OK_CRATE -->
 			<a href="/stations/paczka" aria-label="Skrzynka OK i paczka" class="cursor-pointer hover:opacity-85">
 				<title>Skrzynka OK i paczka</title>
 				<g transform="translate(208, 286)">
@@ -304,7 +292,6 @@
 				</g>
 			</a>
 
-			<!-- 10. Kosz odrzutów / REJECT_BIN -->
 			<a href="/stations/odrzuty" aria-label="Kosz odrzutów" class="cursor-pointer hover:opacity-85">
 				<title>Kosz odrzutów (Doza / Brak zakrętki / Etykieta)</title>
 				<g transform="translate(26, 286)">
