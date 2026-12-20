@@ -456,8 +456,8 @@ class ProductionLineController:
             b.park()
 
         # SCADA & PackML state
-        self.packml_state = "EXECUTE"
-        self.line_state = "RUN"
+        self.packml_state = "IDLE"
+        self.line_state = "IDLE"
         self.mode = "AUTO"
         self.estop_active = False
         self.active_fault: Optional[str] = None
@@ -481,6 +481,7 @@ class ProductionLineController:
         self.reject_label = 0
         self.planned_s = 0.0
         self.runtime_s = 0.0
+        self.plan_dispatched_total = 0
 
         self.carousel_angle = 0.0
         self.caps_carousel_angle = 0.0
@@ -518,6 +519,7 @@ class ProductionLineController:
         self.changeover_phase: Optional[str] = None  # None | "DRAINING" | "CHANGEOVER"
         self.changeover_timer = 0.0
         self.resume_after_changeover = True
+        self.manual_draining = False
 
         # Production plan (total bottles target)
         self.plan_active = False
@@ -557,6 +559,7 @@ class ProductionLineController:
         if target_bottles is None or target_bottles <= 0:
             self.plan_active = False
             self.plan_target_bottles = None
+            self.plan_dispatched_total = 0
             self.plan_draining = False
             self.plan_completed = False
             print("[PLAN] Cleared")
@@ -564,10 +567,16 @@ class ProductionLineController:
         self.plan_active = True
         self.plan_target_bottles = int(target_bottles)
         self.plan_baseline_total = self._total_bottles_processed()
+        self.plan_dispatched_total = 0
         self.plan_produced_total = 0
         self.plan_draining = False
         self.plan_completed = False
         print(f"[PLAN] Active -> target={self.plan_target_bottles} total bottles")
+
+    def _plan_can_dispatch_more(self) -> bool:
+        if not self.plan_active or self.plan_target_bottles is None:
+            return True
+        return self.plan_dispatched_total < self.plan_target_bottles
 
     def _step_production_plan(self) -> None:
         if not self.plan_active or self.plan_target_bottles is None:
@@ -577,9 +586,11 @@ class ProductionLineController:
             self.plan_baseline_total = curr_total
         self.plan_produced_total = max(0, curr_total - self.plan_baseline_total)
 
-        if not self.plan_draining and self.plan_produced_total >= self.plan_target_bottles:
+        if not self.plan_draining and self.plan_dispatched_total >= self.plan_target_bottles:
             self.plan_draining = True
-            print(f"[PLAN] Target reached ({self.plan_produced_total}/{self.plan_target_bottles}) -> draining")
+            print(
+                f"[PLAN] Dispatch limit reached ({self.plan_dispatched_total}/{self.plan_target_bottles}) -> draining"
+            )
 
         if self.plan_draining and not self._has_active_bottles():
             self._dispatch_batch(partial=True)
@@ -635,6 +646,7 @@ class ProductionLineController:
         self._pending_reset = False
         self.changeover_phase = None
         self.pending_recipe_id = None
+        self.manual_draining = False
         self._enter_packml_state("ABORTING", next_state="ABORTED", reason=reason)
 
     def _step_packml_transitions(self, dt: float) -> None:
@@ -691,11 +703,32 @@ class ProductionLineController:
         print(f"[CMD] START -> {self.packml_state}")
 
     def stop(self) -> None:
+        self.manual_draining = False
         if self.estop_active or self.active_fault:
             return
         if self.packml_state == "EXECUTE":
             self._enter_packml_state("HOLDING", next_state="HELD", reason="CMD STOP")
             print("[CMD] STOP -> HOLDING/HELD")
+
+    def drain_line(self) -> None:
+        if self.estop_active or self.active_fault:
+            print("[CMD] DRAIN_LINE blocked — active fault/ESTOP")
+            return
+        if self.changeover_phase == "CHANGEOVER":
+            print("[CMD] DRAIN_LINE blocked — changeover in progress")
+            return
+        if not self._has_active_bottles():
+            print("[CMD] DRAIN_LINE — line already empty")
+            return
+        self.manual_draining = True
+        if self.packml_state in ("IDLE", "STOPPED"):
+            self._enter_packml_state("RESETTING", next_state="STARTING", reason="DRAIN_LINE")
+            self._pending_reset = True
+        elif self.packml_state == "HELD":
+            self._enter_packml_state("UNHOLDING", next_state="EXECUTE", reason="DRAIN_LINE")
+        elif self.packml_state == "SUSPENDED":
+            self._enter_packml_state("UNSUSPENDING", next_state="EXECUTE", reason="DRAIN_LINE")
+        print("[CMD] DRAIN_LINE -> draining active bottles")
 
     def trigger_estop(self) -> None:
         self.estop_active = True
@@ -817,12 +850,17 @@ class ProductionLineController:
             "runtime_s": round(self.runtime_s, 1),
             "packml_state": self.packml_state,
             "packml_state_code": PACKML_STATE_CODES.get(self.packml_state, 0),
-            "packml_substate": self.changeover_phase or "NORMAL",
+            "packml_substate": (
+                "DRAINING"
+                if (self.changeover_phase == "DRAINING" or self.manual_draining)
+                else (self.changeover_phase or "NORMAL")
+            ),
             "packml_timers_s": {k: round(v, 1) for k, v in self.packml_timers_s.items() if v > 0.0},
             "plan_active": self.plan_active,
             "plan_target_bottles": self.plan_target_bottles,
             "plan_produced_total": self.plan_produced_total,
             "plan_completed": self.plan_completed,
+            "plan_dispatched_total": self.plan_dispatched_total,
         }
 
     # ------------------------------------------------------------------
@@ -1017,6 +1055,8 @@ class ProductionLineController:
             if (
                 self.changeover_phase is None
                 and not self.plan_draining
+                and not self.manual_draining
+                and self._plan_can_dispatch_more()
                 and self.mag_bottles > 0
                 and self._conveyor_entry_clear()
             ):
@@ -1031,6 +1071,8 @@ class ProductionLineController:
                 b = self._acquire_bottle()
                 if b is not None:
                     self.mag_bottles -= 1
+                    if self.plan_active:
+                        self.plan_dispatched_total += 1
                     b.stage = "R1_CARRY"
                     self.r1_bottle = b
                     self.r1_carrying = True
@@ -1411,6 +1453,13 @@ class ProductionLineController:
                     self._step_r2(dt)
                     self._step_r3(dt)
                     self._step_production_plan()
+                    if self.manual_draining and not self._has_active_bottles():
+                        self.manual_draining = False
+                        self._dispatch_batch(partial=True)
+                        self._enter_packml_state(
+                            "HOLDING", next_state="HELD", reason="manual drain complete"
+                        )
+                        print("[DRAIN] Line drained -> HOLDING/HELD")
                     if self.changeover_phase == "DRAINING" and not self._has_active_bottles():
                         self.changeover_phase = "CHANGEOVER"
                         self.changeover_timer = CHANGEOVER_S
@@ -1491,6 +1540,8 @@ class ProductionLineController:
                 self.set_production_plan(target, recipe)
             elif action == "CLEAR_PLAN":
                 self.set_production_plan(None)
+            elif action == "DRAIN_LINE":
+                self.drain_line()
 
 
 if __name__ == "__main__":

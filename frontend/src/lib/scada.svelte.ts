@@ -88,6 +88,14 @@ class ScadaStore {
 				this.telemetry?.line_state !== 'RUN')
 	);
 	planActive = $derived(Boolean(this.telemetry?.plan_active));
+	isDraining = $derived(this.telemetry?.packml_substate === 'DRAINING');
+	drainBlocked = $derived(
+		this.controlsOffline ||
+			Boolean(this.telemetry?.estop) ||
+			Boolean(this.telemetry?.active_fault) ||
+			this.isTransitioning ||
+			this.isDraining
+	);
 	planTarget = $derived(this.telemetry?.plan_target_bottles ?? null);
 	planProduced = $derived(this.telemetry?.plan_produced_total ?? 0);
 	planCompleted = $derived(Boolean(this.telemetry?.plan_completed));
@@ -297,6 +305,7 @@ class ScadaStore {
 			summary = `SET_PLAN ${cmd.target_bottles} szt.${cmd.recipe_id ? ` (${cmd.recipe_id})` : ''}`;
 		}
 		if (cmd.action === 'CLEAR_PLAN') summary = 'CLEAR_PLAN';
+		if (cmd.action === 'DRAIN_LINE') summary = 'DRAIN_LINE';
 
 		if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
 			this.errorBanner = 'Brak połączenia WebSocket z backendem.';

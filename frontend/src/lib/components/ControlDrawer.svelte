@@ -71,6 +71,15 @@
 				</button>
 			</div>
 
+			<button
+				type="button"
+				disabled={scada.drainBlocked}
+				onclick={() => scada.sendCommand({ action: 'DRAIN_LINE' })}
+				class="w-full cursor-pointer border border-[#5f6873] bg-[#e6eaee] py-2 font-mono text-xs font-bold text-[#1c2126] hover:bg-[#c5cbd2] disabled:cursor-not-allowed disabled:opacity-40"
+			>
+				{scada.isDraining ? '⏳ TRWA DOKOŃCZENIE BUTELEK...' : '⏭ DOKOŃCZ BUTELKI (DRAIN)'}
+			</button>
+
 			{#if scada.telemetry?.active_fault}
 				<button
 					type="button"

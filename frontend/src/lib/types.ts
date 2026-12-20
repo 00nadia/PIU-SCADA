@@ -87,7 +87,8 @@ export type RobotCommand =
 	| { action: 'REFILL_TANK' }
 	| { action: 'INJECT_FAULT'; target: FaultCode }
 	| { action: 'SET_PLAN'; target_bottles: number; recipe_id?: RecipeId }
-	| { action: 'CLEAR_PLAN' };
+	| { action: 'CLEAR_PLAN' }
+	| { action: 'DRAIN_LINE' };
 
 export interface CommandLogEntry {
 	id: number;

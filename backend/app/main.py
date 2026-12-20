@@ -464,7 +464,22 @@ async def mqtt_listener() -> None:
 
 def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
     action = str(raw.get("action") or "").upper().strip()
-    if action in {"START", "STOP", "ESTOP", "RESET_ESTOP", "RESET_FAULT", "REFILL_MAG", "REFILL_TANK"}:
+    if action in {
+        "START",
+        "STOP",
+        "DRAIN_LINE",
+        "ESTOP",
+        "RESET_ESTOP",
+        "RESET_FAULT",
+        "REFILL_MAG",
+        "REFILL_TANK",
+    }:
+        if action == "DRAIN_LINE" and state.latest_telemetry is not None:
+            if state.latest_telemetry["estop"]:
+                return None, "Nie można opróżnić linii podczas aktywnego E-STOP."
+            packml_state = state.latest_telemetry.get("packml_state")
+            if packml_state in {"ABORTING", "ABORTED", "CLEARING", "STOPPING"}:
+                return None, f"Opróżnianie linii zablokowane w stanie {packml_state}."
         return {"action": action}, None
 
     if action == "SET_MODE":
