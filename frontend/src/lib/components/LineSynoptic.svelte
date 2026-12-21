@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { clampPct, robotVisual } from '#lib/format.js';
 	import { scada } from '#lib/scada.svelte.js';
 
@@ -93,7 +94,7 @@
 				REJECT (DOZA / BRAK ZAKRĘTKI / ETYKIETA)
 			</text>
 
-			<a href="/stations/karuzela" aria-label="Karuzela butelek" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'karuzela' })} aria-label="Karuzela butelek" class="cursor-pointer hover:opacity-85">
 				<title>Magazyn butelek (CAROUSEL)</title>
 				<g transform="translate(64, 78)">
 					<circle
@@ -114,7 +115,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/r1" aria-label="R1 Podawanie" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'r1' })} aria-label="R1 Podawanie" class="cursor-pointer hover:opacity-85">
 				<title>R1 Podawanie</title>
 				<g transform="translate(136, 34)">
 					<rect width="106" height="88" fill={r1Visual.fill} stroke={r1Visual.stroke} stroke-width="1.8" />
@@ -129,7 +130,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/dozownik" aria-label="Dozownik" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'dozownik' })} aria-label="Dozownik" class="cursor-pointer hover:opacity-85">
 				<title>Dozownik / Przenośnik 1</title>
 				<g transform="translate(274, 26)">
 					<rect
@@ -162,7 +163,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/r2" aria-label="R2 Zakrętka" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'r2' })} aria-label="R2 Zakrętka" class="cursor-pointer hover:opacity-85">
 				<title>R2 Zakręcanie (obsługuje BYPASS w MINI)</title>
 				<g transform="translate(434, 34)" opacity={r2Visual.opacity}>
 					<rect
@@ -188,7 +189,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/karuzela" aria-label="Magazyn zakrętek" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'karuzela' })} aria-label="Magazyn zakrętek" class="cursor-pointer hover:opacity-85">
 				<title>Magazyn zakrętek (CAROUSEL_CAPS)</title>
 				<g transform="translate(598, 78)">
 					<circle
@@ -206,7 +207,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/przenosnik" aria-label="Etykieciarka i przenośnik 2" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'przenosnik' })} aria-label="Etykieciarka i przenośnik 2" class="cursor-pointer hover:opacity-85">
 				<title>Etykieciarka / Przenośnik 2 (wspólny kod JAM_CONV)</title>
 				<g transform="translate(414, 152)">
 					<rect
@@ -225,7 +226,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/przenosnik" aria-label="Bramka kontroli jakości QC" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'przenosnik' })} aria-label="Bramka kontroli jakości QC" class="cursor-pointer hover:opacity-85">
 				<title>Bramka QC (wspólny kod JAM_CONV)</title>
 				<g transform="translate(414, 226)">
 					<rect
@@ -244,7 +245,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/r3" aria-label="R3 Pakowacz" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'r3' })} aria-label="R3 Pakowacz" class="cursor-pointer hover:opacity-85">
 				<title>R3 Pakowacz</title>
 				<g transform="translate(436, 298)">
 					<rect width="116" height="86" fill={r3Visual.fill} stroke={r3Visual.stroke} stroke-width="1.8" />
@@ -258,7 +259,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/paczka" aria-label="Skrzynka OK i paczka" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'paczka' })} aria-label="Skrzynka OK i paczka" class="cursor-pointer hover:opacity-85">
 				<title>Skrzynka OK i paczka</title>
 				<g transform="translate(208, 286)">
 					<rect width="178" height="102" fill="#e4e8ec" stroke="#3f464e" stroke-width="1.6" />
@@ -292,7 +293,7 @@
 				</g>
 			</a>
 
-			<a href="/stations/odrzuty" aria-label="Kosz odrzutów" class="cursor-pointer hover:opacity-85">
+			<a href={resolve('/stations/[id]', { id: 'odrzuty' })} aria-label="Kosz odrzutów" class="cursor-pointer hover:opacity-85">
 				<title>Kosz odrzutów (Doza / Brak zakrętki / Etykieta)</title>
 				<g transform="translate(26, 286)">
 					<rect
