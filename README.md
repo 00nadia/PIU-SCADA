@@ -25,12 +25,11 @@ Sekwencja operacyjna obejmuje: pobranie z magazynu (R1) → dozowanie (`DOSING`)
 
 ## Metryki OEE i semantyka telemetrii
 
-* **Jakość (Q):** $Q = \frac{\text{bottles\_ok}}{\text{bottles\_ok} + \text{reject\_no\_cap} + \text{reject\_dose} + \text{reject\_label}}$ (z wartością graniczną 100% przy braku wolumenu).
-* **Dostępność (A):** $A = \frac{\text{runtime\_s}}{\text{planned\_s}}$; w toku prac zwrócono uwagę na konieczność inkrementacji `planned_s` również podczas przestojów i awarii, aby wskaźnik odzwierciedlał rzeczywiste straty czasu.
-* **Wydajność (P):** $P = \frac{\text{bottles\_total} \cdot \text{nominal\_cycle\_s}}{\text{runtime\_s}}$.
-* **OEE:** iloczyn niezaokrąglonych składowych $A \cdot P \cdot Q$, kwantowany dopiero na etapie prezentacji w celu uniknięcia błędu kumulacji.
-* **Obciążenie węzłów:** rozdzielenie sygnałów zajętości (`r1_busy`, `r2_busy`, `r3_busy`, `dose_busy`, `label_state`, `conveyor_busy`) eliminuje rozbieżność pomiędzy stanem `RUN` a fizycznym brakiem detali na przenośniku.
-
+* **Jakość (Q):** `bottles_ok / (bottles_ok + reject_no_cap + reject_dose + reject_label)` (100% przy braku wolumenu).
+* **Dostępność (A):** `runtime_s / planned_s` (`planned_s` musi rosnąć także podczas przestojów i awarii).
+* **Wydajność (P):** `(bottles_total * nominal_cycle_s) / runtime_s`.
+* **OEE:** `A * P * Q` liczone na niezaokrąglonych wartościach, zaokrąglane dopiero na etapie prezentacji.
+* **Obciążenie węzłów:** rozdzielenie sygnałów zajętości (`r1_busy`, `r2_busy`, `r3_busy`, `dose_busy`, `label_state`, `conveyor_busy`) eliminuje rozbieżność między `RUN` a pustą taśmą.
 
 
 ## Autorstwo
