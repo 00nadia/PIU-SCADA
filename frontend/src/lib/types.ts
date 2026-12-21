@@ -36,7 +36,9 @@ export interface TelemetryData {
 	r1_state: RobotState;
 	r2_state: RobotState;
 	r3_state: RobotState;
-	dose_state?: RobotState;
+	dose_state?: RobotState | null;
+	label_state?: RobotState | null;
+	conveyor_busy?: boolean;
 	starved_stations?: string[];
 	active_fault: FaultCode | null;
 	mag_bottles: number;

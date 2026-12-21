@@ -76,21 +76,21 @@ def compute_oee(
     bottles_total = bottles_ok + reject_no_cap + reject_dose + reject_label
     nominal_cycle_s = RECIPE_NOMINAL_CYCLE_S.get(recipe_id, 3.5)
 
-    avail_pct = clamp((runtime_s / planned_s) * 100.0, 0.0, 100.0) if planned_s > 0 else 0.0
-    perf_pct = (
-        clamp((bottles_total * nominal_cycle_s / runtime_s) * 100.0, 0.0, 100.0)
+    avail = clamp(runtime_s / planned_s, 0.0, 1.0) if planned_s > 0 else 0.0
+    perf = (
+        clamp((bottles_total * nominal_cycle_s) / runtime_s, 0.0, 1.0)
         if runtime_s > 0
         else 0.0
     )
-    qual_pct = clamp((bottles_ok / bottles_total) * 100.0, 0.0, 100.0) if bottles_total > 0 else 100.0
-    oee_pct = clamp((avail_pct / 100.0) * (perf_pct / 100.0) * (qual_pct / 100.0) * 100.0, 0.0, 100.0)
+    qual = clamp(bottles_ok / bottles_total, 0.0, 1.0) if bottles_total > 0 else 1.0
+    oee = clamp(avail * perf * qual, 0.0, 1.0)
 
     return {
         "bottles_total": bottles_total,
-        "avail_pct": round(avail_pct, 2),
-        "perf_pct": round(perf_pct, 2),
-        "qual_pct": round(qual_pct, 2),
-        "oee_pct": round(oee_pct, 2),
+        "avail_pct": round(avail * 100.0, 2),
+        "perf_pct": round(perf * 100.0, 2),
+        "qual_pct": round(qual * 100.0, 2),
+        "oee_pct": round(oee * 100.0, 2),
     }
 
 
@@ -233,6 +233,13 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
     if dose_state not in ALLOWED_ROBOT_STATES:
         dose_state = None
 
+    label_state_raw = raw.get("label_state")
+    label_state = str(label_state_raw).upper() if label_state_raw else None
+    if label_state not in ALLOWED_ROBOT_STATES:
+        label_state = None
+
+    conveyor_busy = bool(raw.get("conveyor_busy", True))
+
     raw_starved = raw.get("starved_stations")
     starved_stations = (
         [str(s).upper() for s in raw_starved if isinstance(s, str)]
@@ -272,6 +279,8 @@ def normalize_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
         "r2_state": r2_state,
         "r3_state": r3_state,
         "dose_state": dose_state,
+        "label_state": label_state,
+        "conveyor_busy": conveyor_busy,
         "starved_stations": starved_stations,
         "active_fault": active_fault,
         "mag_bottles": max(0, int(raw["mag_bottles"])),
@@ -547,8 +556,6 @@ def validate_command(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
             if packml_state in {"ABORTING", "ABORTED", "CLEARING", "STOPPING"}:
                 return None, f"Ustawienie planu zablokowane w stanie {packml_state}."
 
-            
-
         cmd: dict[str, Any] = {"action": "SET_PLAN", "target_bottles": target_bottles}
         if recipe_id is not None:
             cmd["recipe_id"] = recipe_id
@@ -705,6 +712,7 @@ async def post_command(payload: CommandPayload) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail=pub_err)
     return {"sent": True, "command": cmd}
 
+
 @app.get("/api/plan")
 async def get_plan() -> dict[str, Any]:
     return {
@@ -730,10 +738,15 @@ async def set_plan(payload: dict[str, Any]) -> dict[str, Any]:
     pub_err = await publish_command(cmd)
     if pub_err:
         raise HTTPException(status_code=503, detail=pub_err)
+    produced = (
+        int(state.latest_telemetry.get("plan_produced_total", 0))
+        if state.latest_telemetry
+        else 0
+    )
     state.active_plan = {
         "active": True,
         "target_bottles": cmd["target_bottles"],
-        "produced_total": 0,
+        "produced_total": produced,
         "recipe_id": cmd.get("recipe_id")
         or (state.latest_telemetry["recipe_id"] if state.latest_telemetry else "STD"),
         "completed": False,
@@ -751,6 +764,7 @@ async def clear_plan() -> dict[str, Any]:
     state.active_plan = None
     await broadcast_ws({"type": "plan", "data": None})
     return {"sent": True, "command": cmd}
+
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
